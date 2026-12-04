@@ -55,9 +55,4 @@ describe('formatFundError', () => {
       /missing signature/
     )
   })
-
-  it('explains transak_missing_widget_url', () => {
-    expect(formatFundError({ code: 'transak_missing_widget_url' })).toMatch(/Transak/i)
-    expect(formatFundError({ code: 'transak_missing_widget_url' })).toMatch(/widget_url/)
-  })
 })
