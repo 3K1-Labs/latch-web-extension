@@ -1,13 +1,20 @@
 import React, { type ClipboardEvent } from 'react'
-import { QRCodeSVG } from 'qrcode.react'
+import { Trash2 } from 'lucide-react'
 
 import type { MultisigAccount, MultisigPendingInvite } from '@latch/types'
 
-import { useCopiedFlag } from '../../components/CopyIconButton'
+import chevronUrl from 'url:../../../../assets/menu/icon-chevron-down.svg'
 import { parseInviteTokenFromInput } from '../../lib/cosignDeepLink'
-
-import { OnboardingPrimaryButton } from '../../onboarding/components/OnboardingCardButtons'
-import { SettingsScreenHeader } from '../settings/SettingsScreenHeader'
+import { truncateMiddle } from '../../lib/sendAddress'
+import { OnboardingPillButton } from '../../onboarding/components/OnboardingPillButton'
+import { SETTINGS_FIELD_CLASS, SETTINGS_FIELD_INPUT_CLASS } from '../settings/SettingsFormField'
+import { FlowPage } from '../../components/page/FlowPage'
+import {
+  FLOW_CARD_CLASS,
+  FlowEmptyCard,
+  FlowError,
+  FlowSection,
+} from '../../components/page/flowUi'
 
 export function MultisigWalletsScreen({
   deployed,
@@ -33,81 +40,80 @@ export function MultisigWalletsScreen({
   onRemovePendingInvite: (token: string) => void
 }) {
   return (
-    <div className="flex h-full min-h-0 w-full flex-col">
-      <SettingsScreenHeader title="Multisig Wallets" onBack={onBack} />
-      <div className="mt-6 flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto pb-4">
-        <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-[#b3b3b3]">
-            Your wallets
-          </h2>
-          {deployed.length === 0 ? (
-            <p className="rounded-[14px] bg-[#2a2928] p-4 text-sm text-[#b3b3b3]">
-              No deployed multisig wallets yet.
-            </p>
-          ) : (
-            deployed.map((account) => (
-              <button
-                key={account.smartAccountAddress}
-                type="button"
-                onClick={() => onOpenDeployed(account)}
-                className="flex w-full flex-col gap-1 rounded-[14px] bg-[#2a2928] p-4 text-left"
-              >
-                <span className="font-semibold text-[#fcfcfc]">
+    <FlowPage title="Multisig Wallets" onBack={onBack}>
+      <FlowSection label="Your wallets">
+        {deployed.length === 0 ? (
+          <FlowEmptyCard>No deployed multisig wallets yet.</FlowEmptyCard>
+        ) : (
+          deployed.map((account) => (
+            <button
+              key={account.smartAccountAddress}
+              type="button"
+              onClick={() => onOpenDeployed(account)}
+              className={`${FLOW_CARD_CLASS} flex items-center gap-3 px-5 py-[14px] text-left`}
+            >
+              <span className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="truncate text-[18px] font-medium leading-[26px] text-white">
                   {account.label ?? 'Multisig wallet'}
                 </span>
-                <span className="font-mono text-xs text-[#b3b3b3]">
-                  {truncate(account.smartAccountAddress)}
+                <span className="truncate text-[14px] font-normal leading-[22px] text-[#706f6f]">
+                  {truncateMiddle(account.smartAccountAddress, 4, 4)}
+                  {account.threshold != null ? ` · Threshold ${account.threshold}` : ''}
                 </span>
-                {account.threshold != null ? (
-                  <span className="text-xs text-primary">Threshold {account.threshold}</span>
-                ) : null}
-              </button>
-            ))
-          )}
-        </section>
+              </span>
+              <img
+                src={chevronUrl}
+                alt=""
+                className="block size-5 shrink-0 -rotate-90"
+                aria-hidden
+              />
+            </button>
+          ))
+        )}
+      </FlowSection>
 
-        <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-[#b3b3b3]">
-            Pending invites
-          </h2>
-          {pendingInvites.length === 0 ? (
-            <p className="rounded-[14px] bg-[#2a2928] p-4 text-sm text-[#b3b3b3]">
-              No pending invites.
-            </p>
-          ) : (
-            pendingInvites.map((invite) => (
+      <FlowSection label="Pending invites">
+        {pendingInvites.length === 0 ? (
+          <FlowEmptyCard>No pending invites.</FlowEmptyCard>
+        ) : (
+          pendingInvites.map((invite) => {
+            const name = invite.walletName ?? 'Multisig invite'
+            return (
               <div
                 key={invite.token}
-                className="flex items-center gap-2 rounded-[14px] bg-[#2a2928] p-4"
+                className={`${FLOW_CARD_CLASS} flex items-center gap-3 px-5 py-[14px]`}
               >
                 <button
                   type="button"
-                  className="min-w-0 flex-1 text-left"
+                  className="flex min-w-0 flex-1 flex-col gap-1 text-left"
                   onClick={() => onOpenPendingInvite(invite)}
                 >
-                  <span className="block font-semibold text-[#fcfcfc]">
-                    {invite.walletName ?? 'Multisig invite'}
+                  <span className="w-full truncate text-[18px] font-medium leading-[26px] text-white">
+                    {name}
                   </span>
-                  <span className="text-xs text-[#b3b3b3]">Waiting for deploy</span>
+                  <span className="text-[14px] font-normal leading-[22px] text-[#ffbb2c]">
+                    Waiting for deploy
+                  </span>
                 </button>
                 <button
                   type="button"
-                  className="text-xs text-[#b3b3b3]"
+                  aria-label={`Remove ${name}`}
+                  className="inline-flex size-6 shrink-0 items-center justify-center text-[#706f6f] transition-colors hover:text-[#ea471e]"
                   onClick={() => onRemovePendingInvite(invite.token)}
                 >
-                  Remove
+                  <Trash2 className="size-4" strokeWidth={1.5} aria-hidden />
                 </button>
               </div>
-            ))
-          )}
-        </section>
+            )
+          })
+        )}
+      </FlowSection>
 
-        <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-[#b3b3b3]">
-            Join with code
-          </h2>
+      <FlowSection label="Join with code">
+        <div className={SETTINGS_FIELD_CLASS}>
           <input
             value={joinCode}
+            aria-label="Invite link or code"
             onChange={(e) => onJoinCodeChange(e.target.value)}
             onPaste={(e: ClipboardEvent<HTMLInputElement>) => {
               const text = e.clipboardData.getData('text/plain')
@@ -117,67 +123,20 @@ export function MultisigWalletsScreen({
               onJoinCodeChange(token)
             }}
             placeholder="Paste invite link or code"
-            className="h-[52px] w-full rounded-xl border border-[#383838] bg-transparent px-3 text-base text-[#fcfcfc] outline-none placeholder:text-[#b3b3b3]"
+            autoComplete="off"
+            spellCheck={false}
+            className={SETTINGS_FIELD_INPUT_CLASS}
           />
-          {joinCodeError ? <p className="text-sm text-red-400">{joinCodeError}</p> : null}
-          <OnboardingPrimaryButton disabled={!joinCode.trim()} onClick={onSubmitJoinCode}>
-            Open invite
-          </OnboardingPrimaryButton>
-        </section>
-      </div>
-    </div>
-  )
-}
-
-function truncate(addr: string): string {
-  if (addr.length <= 12) return addr
-  return `${addr.slice(0, 4)}…${addr.slice(-4)}`
-}
-
-export function MultisigInviteShareCard({
-  inviteUrl,
-  inviteToken,
-}: {
-  inviteUrl: string
-  inviteToken: string
-}) {
-  const linkCopy = useCopiedFlag()
-  const codeCopy = useCopiedFlag()
-
-  return (
-    <div className="flex flex-col gap-3 rounded-[14px] border border-dashed border-[#383838] bg-[#2a2928] p-4">
-      <p className="text-base font-semibold text-[#fcfcfc]">Invite owners</p>
-      <p className="text-sm text-[#b3b3b3]">
-        Share the link or invite code so co-owners can join this wallet.
-      </p>
-      <div className="flex justify-center py-2">
-        <QRCodeSVG value={inviteUrl} size={120} bgColor="transparent" fgColor="#fcfcfc" />
-      </div>
-      <button
-        type="button"
-        className="text-sm font-medium text-primary"
-        aria-label={linkCopy.copied ? 'Copied' : 'Copy invite link'}
-        onClick={() => {
-          void navigator.clipboard.writeText(inviteUrl).then(() => {
-            linkCopy.markCopied()
-          })
-        }}
-      >
-        {linkCopy.copied ? 'Copied link' : 'Copy invite link'}
-      </button>
-      <button
-        type="button"
-        className="text-sm font-medium text-primary"
-        aria-label={codeCopy.copied ? 'Copied' : 'Copy invite code'}
-        onClick={() => {
-          void navigator.clipboard.writeText(inviteToken).then(() => {
-            codeCopy.markCopied()
-          })
-        }}
-      >
-        {codeCopy.copied ? 'Copied code' : 'Copy invite code'}
-      </button>
-      <p className="break-all font-mono text-xs text-[#b3b3b3]">{inviteToken}</p>
-    </div>
+        </div>
+        {joinCodeError ? <FlowError>{joinCodeError}</FlowError> : null}
+        <OnboardingPillButton
+          className="mt-1 shrink-0"
+          disabled={!joinCode.trim()}
+          onClick={onSubmitJoinCode}
+        >
+          Open Invite
+        </OnboardingPillButton>
+      </FlowSection>
+    </FlowPage>
   )
 }

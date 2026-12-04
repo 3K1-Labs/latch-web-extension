@@ -12,7 +12,12 @@ import type {
   StoredAccount,
 } from '@latch/types'
 
-import { friendlyError, sendToBackground } from '../../../lib/backgroundClient'
+import {
+  imageFileToAvatarDataUrl,
+  saveAccountCustomization,
+} from '../../../lib/accountCustomization'
+import { fetchActiveNetwork } from '../../../lib/activeNetwork'
+import { friendlyError, logLatchError, sendToBackground } from '../../../lib/backgroundClient'
 import { useSeedPhraseWords } from '../../import-seed/useSeedPhraseWords'
 import {
   assertBeginOptionsRpIdMatchesCanonicalDomain,
@@ -28,7 +33,8 @@ import { AddAccountCreatePasskeyScreen } from './AddAccountCreatePasskeyScreen'
 import { AddAccountCreateScreen } from './AddAccountCreateScreen'
 import { AddAccountPasskeyScreen } from './AddAccountPasskeyScreen'
 import { AddAccountRecoveryPhraseScreen } from './AddAccountRecoveryPhraseScreen'
-import { AddAccountSuccessScreen } from './AddAccountSuccessScreen'
+import { AddAccountFailureScreen } from './AddAccountFailureScreen'
+import { AddAccountSuccessScreen, type CreatedAccountTx } from './AddAccountSuccessScreen'
 
 type AddAccountStep =
   | 'chooseMethod'
@@ -37,6 +43,7 @@ type AddAccountStep =
   | 'recoveryPhrase'
   | 'createAccount'
   | 'success'
+  | 'failure'
 
 type PendingPasskey = { kind: 'authentication'; optionsJSON: unknown; assertion: unknown }
 
@@ -46,22 +53,36 @@ type PendingRecovery = {
 
 const CREATE_MIN_MS = 1200
 
+async function bestEffort(run: () => Promise<void>): Promise<void> {
+  try {
+    await run()
+  } catch (e) {
+    logLatchError('add-account:finalize', e)
+  }
+}
+
 export function AddAccountFlow({
   surface,
   onBack,
   onComplete,
+  onGoHome,
   onAccountsChanged,
 }: {
   surface: 'popup' | 'sidepanel'
   onBack: () => void
   onComplete: () => void
+  /** Leaves the flow for Home (result screens). */
+  onGoHome: () => void
   onAccountsChanged: () => void
 }) {
   const [step, setStep] = useState<AddAccountStep>('chooseMethod')
   const [selectedMethod, setSelectedMethod] = useState<AddAccountMethod | null>(null)
-  const [accountName, setAccountName] = useState('Trading')
+  const [accountName, setAccountName] = useState('')
+  /** Picture picked on the name step; saved to the account once it exists. */
+  const [avatarDataUrl, setAvatarDataUrl] = useState<string | undefined>(undefined)
   const [creating, setCreating] = useState(false)
-  const [createError, setCreateError] = useState<string | null>(null)
+  const [failureDetail, setFailureDetail] = useState<string | null>(null)
+  const [createdTx, setCreatedTx] = useState<CreatedAccountTx | null>(null)
 
   const [passkeyPrefetchReady, setPasskeyPrefetchReady] = useState(false)
   const [passkeyPrefetchError, setPasskeyPrefetchError] = useState<string | null>(null)
@@ -87,6 +108,8 @@ export function AddAccountFlow({
   // must not re-run (and re-peek the passkey counter) on every keystroke.
   const accountNameRef = useRef(accountName)
   accountNameRef.current = accountName
+  const avatarDataUrlRef = useRef(avatarDataUrl)
+  avatarDataUrlRef.current = avatarDataUrl
 
   const seedWords = useSeedPhraseWords()
 
@@ -103,7 +126,6 @@ export function AddAccountFlow({
     let cancelled = false
     setPasskeyPrefetchReady(false)
     setPasskeyPrefetchError(null)
-    setPasskeyActionError(null)
     passkeyPrefetchRef.current = null
 
     void (async () => {
@@ -174,16 +196,37 @@ export function AddAccountFlow({
    * paths (which finalize from the create screen and keep its minimum spinner).
    */
   const finalizeAccount = useCallback(
-    async (account: StoredAccount | undefined, opts?: { minDurationFrom?: number }) => {
+    async (
+      account: StoredAccount | undefined,
+      opts?: { txHash?: string; minDurationFrom?: number }
+    ) => {
       const label = accountNameRef.current.trim()
+      // The account already exists here, so a failed follow-up (name, picture, link) must
+      // not report it as "not created" — Try Again would make a second one.
       if (account?.id) {
-        await sendToBackground<{ accountId: string; label?: string }, undefined>({
-          type: 'RENAME_ACCOUNT',
-          payload: { accountId: account.id, label },
+        await bestEffort(async () => {
+          await sendToBackground<{ accountId: string; label?: string }, undefined>({
+            type: 'RENAME_ACCOUNT',
+            payload: { accountId: account.id, label },
+          })
         })
-        await sendToBackground<SetActiveAccountRequest, undefined>({
-          type: 'SET_ACTIVE_ACCOUNT',
-          payload: { accountId: account.id },
+        await bestEffort(async () => {
+          await sendToBackground<SetActiveAccountRequest, undefined>({
+            type: 'SET_ACTIVE_ACCOUNT',
+            payload: { accountId: account.id },
+          })
+        })
+        const avatar = avatarDataUrlRef.current
+        if (avatar) {
+          await bestEffort(async () => {
+            await saveAccountCustomization(account.id, { avatarDataUrl: avatar })
+          })
+        }
+      }
+      const hash = opts?.txHash
+      if (hash) {
+        await bestEffort(async () => {
+          setCreatedTx({ hash, network: (await fetchActiveNetwork()).network })
         })
       }
 
@@ -199,6 +242,11 @@ export function AddAccountFlow({
     },
     [onAccountsChanged]
   )
+
+  const showFailure = useCallback((e: unknown) => {
+    setFailureDetail(e instanceof Error ? e.message : String(e))
+    setStep('failure')
+  }, [])
 
   const runPasskeyAuthentication = useCallback(
     async (optionsJSON: unknown) => {
@@ -249,6 +297,7 @@ export function AddAccountFlow({
     setPasskeyActionError(null)
     setPasskeyBusy(true)
     void (async () => {
+      let ceremonyDone = false
       try {
         const pre = passkeyPrefetchRef.current
         if (!pre || pre.kind !== 'registration') {
@@ -263,6 +312,7 @@ export function AddAccountFlow({
         const optionsJSON = pre.optionsJSON
         const registration = await runPasskeyRegistration(optionsJSON)
         assertRegistrationCeremonyForFinish(registration)
+        ceremonyDone = true
 
         const finish = await sendToBackground<
           BackendWebauthnRegistrationFinishRequest,
@@ -283,19 +333,31 @@ export function AddAccountFlow({
 
         // The authenticator now holds a passkey with this number; retire it only
         // now, so an abandoned or failed ceremony does not burn one.
-        await pre.commitSeq()
+        await bestEffort(pre.commitSeq)
 
         pendingPasskeyRef.current = null
         pendingRecoveryRef.current = null
-        await finalizeAccount(finish.data!.account)
+        await finalizeAccount(finish.data!.account, { txHash: finish.data!.txHash })
       } catch (e) {
+        // A cancelled or failed ceremony stays inline; only a failed creation is a failure.
+        if (ceremonyDone) {
+          showFailure(e)
+          return
+        }
         setPasskeyPrefetchNonce((n) => n + 1)
         setPasskeyActionError(e instanceof Error ? e.message : String(e))
       } finally {
         setPasskeyBusy(false)
       }
     })()
-  }, [finalizeAccount, passkeyPrefetchError, passkeyPrefetchReady, runPasskeyRegistration, surface])
+  }, [
+    finalizeAccount,
+    passkeyPrefetchError,
+    passkeyPrefetchReady,
+    runPasskeyRegistration,
+    showFailure,
+    surface,
+  ])
 
   const handleImportRecoveryPhrase = useCallback(() => {
     if (!seedWords.isValid) return
@@ -312,17 +374,17 @@ export function AddAccountFlow({
     // can become the passkey's label in the credential manager, so this screen
     // only advances. handleCreatePasskey finalizes once the passkey exists.
     if (selectedMethod === 'createPasskey') {
-      setCreateError(null)
       setStep('createPasskey')
       return
     }
 
-    setCreateError(null)
+    setFailureDetail(null)
     setCreating(true)
     const started = Date.now()
 
     try {
       let account: StoredAccount | undefined
+      let txHash: string | undefined
       const pending = pendingPasskeyRef.current
 
       if (pending?.kind === 'authentication') {
@@ -358,21 +420,27 @@ export function AddAccountFlow({
         })
         if (!res.ok) throw new Error(friendlyError(res.error))
         account = res.data!.account
+        txHash = res.data!.txHash
       } else {
         throw new Error('No signer data available. Go back and try again.')
       }
 
-      await finalizeAccount(account, { minDurationFrom: started })
+      await finalizeAccount(account, { txHash, minDurationFrom: started })
     } catch (e) {
-      setCreateError(e instanceof Error ? e.message : String(e))
+      showFailure(e)
     } finally {
       setCreating(false)
     }
-  }, [accountName, finalizeAccount, selectedMethod])
+  }, [accountName, finalizeAccount, selectedMethod, showFailure])
+
+  const handlePickAvatar = useCallback((file: File) => {
+    void imageFileToAvatarDataUrl(file)
+      .then(setAvatarDataUrl)
+      .catch(() => {})
+  }, [])
 
   const handleCreateBack = useCallback(() => {
     if (creating) return
-    setCreateError(null)
     if (selectedMethod === 'recoveryPhrase') {
       setStep('recoveryPhrase')
       return
@@ -405,9 +473,11 @@ export function AddAccountFlow({
   }, [onBack])
 
   const handleBackFromPasskeyOrRecovery = useCallback(() => {
+    // A ceremony finishing after leaving would pull the user into the name step.
+    if (passkeyBusy) return
     setStep('chooseMethod')
     setSelectedMethod(null)
-  }, [])
+  }, [passkeyBusy])
 
   /** Back from the ceremony returns to the name step, keeping the chosen method. */
   const handleBackFromCreatePasskey = useCallback(() => {
@@ -416,12 +486,41 @@ export function AddAccountFlow({
     setStep('createAccount')
   }, [passkeyBusy])
 
+  /** An existing-passkey assertion is single-use, so that path must repeat the ceremony. */
+  const handleTryAgain = useCallback(() => {
+    if (selectedMethod === 'recoveryPhrase') {
+      setStep('createAccount')
+      void finishCreateAccount()
+      return
+    }
+    setStep(selectedMethod === 'createPasskey' ? 'createPasskey' : 'passkey')
+  }, [finishCreateAccount, selectedMethod])
+
+  const handleBackFromFailure = useCallback(() => {
+    setStep(selectedMethod === 'passkey' ? 'passkey' : 'createAccount')
+  }, [selectedMethod])
+
   if (step === 'success') {
     return (
       <AddAccountSuccessScreen
+        surface={surface}
         accountName={accountName.trim()}
+        tx={createdTx}
         onBack={onComplete}
-        onViewAccounts={onComplete}
+        onBackToHome={onGoHome}
+      />
+    )
+  }
+
+  if (step === 'failure') {
+    return (
+      <AddAccountFailureScreen
+        surface={surface}
+        accountName={accountName.trim()}
+        errorDetail={failureDetail}
+        onBack={handleBackFromFailure}
+        onClose={onGoHome}
+        onTryAgain={handleTryAgain}
       />
     )
   }
@@ -429,59 +528,67 @@ export function AddAccountFlow({
   if (step === 'createAccount') {
     return (
       <AddAccountCreateScreen
+        surface={surface}
         accountName={accountName}
+        avatarUrl={avatarDataUrl}
         onAccountNameChange={setAccountName}
+        onPickAvatar={handlePickAvatar}
         creating={creating}
-        createError={createError}
         onBack={handleCreateBack}
         onCreate={() => void finishCreateAccount()}
       />
     )
   }
 
+  if (step === 'chooseMethod') {
+    return (
+      <AddAccountChooseMethodScreen
+        surface={surface}
+        selected={selectedMethod}
+        onSelect={setSelectedMethod}
+        onContinue={handleContinueFromChoose}
+        onBack={handleBackFromChoose}
+      />
+    )
+  }
+
+  if (step === 'passkey') {
+    return (
+      <AddAccountPasskeyScreen
+        surface={surface}
+        prefetchReady={passkeyPrefetchReady}
+        prefetchError={passkeyPrefetchError}
+        actionError={passkeyActionError}
+        busy={passkeyBusy}
+        onAuthenticate={handleAuthenticatePasskey}
+        onBack={handleBackFromPasskeyOrRecovery}
+      />
+    )
+  }
+
+  if (step === 'createPasskey') {
+    return (
+      <AddAccountCreatePasskeyScreen
+        surface={surface}
+        prefetchReady={passkeyPrefetchReady}
+        prefetchError={passkeyPrefetchError}
+        actionError={passkeyActionError}
+        busy={passkeyBusy}
+        onCreatePasskey={handleCreatePasskey}
+        onBack={handleBackFromCreatePasskey}
+      />
+    )
+  }
+
   return (
-    <div className="flex h-full w-full min-h-0 flex-col">
-      {step === 'chooseMethod' ? (
-        <AddAccountChooseMethodScreen
-          selected={selectedMethod}
-          onSelect={setSelectedMethod}
-          onContinue={handleContinueFromChoose}
-          onBack={handleBackFromChoose}
-        />
-      ) : null}
-
-      {step === 'passkey' ? (
-        <AddAccountPasskeyScreen
-          prefetchReady={passkeyPrefetchReady}
-          prefetchError={passkeyPrefetchError}
-          actionError={passkeyActionError}
-          busy={passkeyBusy}
-          onAuthenticate={handleAuthenticatePasskey}
-          onBack={handleBackFromPasskeyOrRecovery}
-        />
-      ) : null}
-
-      {step === 'createPasskey' ? (
-        <AddAccountCreatePasskeyScreen
-          prefetchReady={passkeyPrefetchReady}
-          prefetchError={passkeyPrefetchError}
-          actionError={passkeyActionError}
-          busy={passkeyBusy}
-          onCreatePasskey={handleCreatePasskey}
-          onBack={handleBackFromCreatePasskey}
-        />
-      ) : null}
-
-      {step === 'recoveryPhrase' ? (
-        <AddAccountRecoveryPhraseScreen
-          words={seedWords.words}
-          onWordChange={seedWords.setWordAt}
-          onPasteWords={seedWords.fillFromPaste}
-          isValidPhrase={seedWords.isValid}
-          onImportWallet={handleImportRecoveryPhrase}
-          onBack={handleBackFromPasskeyOrRecovery}
-        />
-      ) : null}
-    </div>
+    <AddAccountRecoveryPhraseScreen
+      surface={surface}
+      words={seedWords.words}
+      onWordChange={seedWords.setWordAt}
+      onPasteWords={seedWords.fillFromPaste}
+      isValidPhrase={seedWords.isValid}
+      onImportWallet={handleImportRecoveryPhrase}
+      onBack={handleBackFromPasskeyOrRecovery}
+    />
   )
 }

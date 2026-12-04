@@ -1,5 +1,8 @@
 import React from 'react'
 
+import pasteIconUrl from 'url:../../../../assets/send/icon-paste.svg'
+
+/** Recipient address pill with paste button (Figma 908:18938). */
 export function SendRecipientAddressField({
   value,
   onChange,
@@ -9,21 +12,41 @@ export function SendRecipientAddressField({
   onChange: (next: string) => void
   onKeyDown?: React.KeyboardEventHandler<HTMLInputElement>
 }) {
+  const inputRef = React.useRef<HTMLInputElement>(null)
+
+  const paste = async () => {
+    try {
+      const text = (await navigator.clipboard.readText()).trim()
+      if (text) {
+        onChange(text)
+        return
+      }
+    } catch {
+      // No clipboardRead permission: fall through so the user can paste with the keyboard.
+    }
+    inputRef.current?.focus()
+  }
+
   return (
-    <div className="flex w-full flex-col gap-1">
-      <label
-        htmlFor="send-recipient-address"
-        className="text-base font-semibold leading-[1.31] tracking-[-0.16px] text-[#fcfcfc]"
+    <div className="flex h-12 w-full shrink-0 items-center gap-[10px] overflow-clip rounded-[40px] bg-[#0f0f0f] pl-5 pr-4">
+      <button
+        type="button"
+        onClick={() => void paste()}
+        className="size-4 shrink-0"
+        aria-label="Paste address"
       >
-        Recipient Address
-      </label>
+        <img src={pasteIconUrl} alt="" className="block size-4" aria-hidden />
+      </button>
       <input
-        id="send-recipient-address"
+        ref={inputRef}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={onKeyDown}
-        placeholder="G... or C ..."
-        className="h-[52px] w-full rounded-xl border border-stroke bg-transparent px-3 text-base leading-[1.36] tracking-[-0.32px] text-[#fcfcfc] outline-none placeholder:text-[#b3b3b3]"
+        placeholder="Recipient Address"
+        aria-label="Recipient address"
+        spellCheck={false}
+        autoComplete="off"
+        className="h-[22px] min-w-0 flex-1 bg-transparent text-[14px] font-normal leading-[22px] tracking-[0.14px] text-white outline-none placeholder:text-[#706f6f]"
       />
     </div>
   )

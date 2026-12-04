@@ -1,17 +1,20 @@
 import React from 'react'
 
-import type { SendDraft, SendResult } from '../../types/send'
+import { ResultLayout, ResultPrimaryButton } from '../../components/ResultLayout'
+import { SuccessMascot } from '../../components/ResultMascots'
 import { fiatToCrypto } from '../../lib/sendAmount'
-import { SendContinueButton } from './SendContinueButton'
-import { SendSuccessIllustration } from './SendSuccessIllustration'
-import { SendSuccessMessage } from './SendSuccessMessage'
+import type { SendDraft, SendResult } from '../../types/send'
+import { formatResultRecipient, sendSuccessMessage } from './sendResultCopy'
 import { SendViewTransactionLink } from './SendViewTransactionLink'
 
+/** Token Sent! (Figma 908:19712). A multisig send shows the proposal it created instead. */
 export function SendSuccessScreen({
   draft,
   result,
   priceUsd,
   network = 'testnet',
+  onBack,
+  onClose,
   onContinue,
   onViewReceipt,
 }: {
@@ -20,6 +23,8 @@ export function SendSuccessScreen({
   result: SendResult
   priceUsd: number | null
   network?: import('@latch/types').Network
+  onBack: () => void
+  onClose: () => void
   onContinue: () => void
   onViewReceipt: () => void
 }) {
@@ -28,44 +33,39 @@ export function SendSuccessScreen({
     draft.inputMode === 'crypto'
       ? draft.amount
       : (fiatToCrypto(draft.amount, priceUsd) ?? draft.amount)
+  const isProposal = Boolean(result.proposalId)
+  const showViewTransaction = Boolean(result.hash) && !isProposal
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col animate-screenIn">
-      <div className="flex min-h-0 flex-1 flex-col justify-between">
-        <div className="flex w-full flex-col items-center gap-6">
-          <SendSuccessIllustration />
-
-          <div className="flex w-full flex-col items-center gap-3">
-            {result.proposalId ? (
-              <div className="flex w-full flex-col items-center gap-2 text-center">
-                <h2 className="w-full text-[22px] font-medium leading-[1.32] tracking-[-0.44px] text-[#fcfcfc]">
-                  Proposal created
-                </h2>
-                <p className="w-full text-[16px] font-normal leading-[1.36] tracking-[-0.32px] text-[#b3b3b3]">
-                  Co-owners must approve before this send can execute. You can approve now from the
-                  proposal screen.
-                </p>
-              </div>
-            ) : (
-              <SendSuccessMessage
-                amount={cryptoAmount}
-                symbol={token.code}
-                recipientName={draft.recipientName}
-                recipientAddress={draft.recipientAddress}
-              />
-            )}
-            {result.hash && !result.proposalId ? (
-              <SendViewTransactionLink
-                hash={result.hash}
-                network={network}
-                onView={onViewReceipt}
-              />
-            ) : null}
-          </div>
+    <ResultLayout
+      mascot={<SuccessMascot />}
+      title={isProposal ? 'Proposal Created!' : 'Token Sent!'}
+      textGapClass="gap-[2.469px]"
+      message={
+        <p className="w-[303px] max-w-full text-[18px] font-medium leading-[26px] text-[#706f6f]">
+          {isProposal
+            ? 'Co-owners must approve before this send can execute. You can approve now from the proposal screen.'
+            : sendSuccessMessage(
+                cryptoAmount,
+                token.code,
+                formatResultRecipient(draft.recipientAddress, draft.recipientName)
+              )}
+        </p>
+      }
+      onBack={onBack}
+      onClose={onClose}
+      footerPaddingClass="pb-2 pt-4"
+      footer={
+        <div className="flex w-full flex-col gap-[15px]">
+          <ResultPrimaryButton
+            label={isProposal ? 'View Proposal' : 'Back to Home'}
+            onClick={onContinue}
+          />
+          {showViewTransaction ? (
+            <SendViewTransactionLink hash={result.hash!} network={network} onView={onViewReceipt} />
+          ) : null}
         </div>
-
-        <SendContinueButton onContinue={onContinue} />
-      </div>
-    </div>
+      }
+    />
   )
 }

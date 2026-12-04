@@ -80,7 +80,7 @@ export function proposalSummaryFromRow(row: {
   status?: string
 }): string {
   if (row.operationKind === 'sac_transfer' || row.operationKind === 'send' || row.recipient) {
-    const asset = row.assetId ?? 'asset'
+    const asset = truncate(row.assetId ?? 'asset')
     return `Send ${row.amount ?? '?'} ${asset} → ${truncate(row.recipient ?? '…')}`
   }
   return row.operationKind ?? 'Transaction'

@@ -163,6 +163,10 @@ export interface SmartAccountBalanceRow {
   iconUrl?: string | null
   /** USD value from interim hardcoded prices (display string, 2 dp). */
   balanceUsd?: string
+  /** Unit price in USD from the same market price lookup as `balanceUsd`. */
+  priceUsd?: number
+  /** 24h price change in percent from the same lookup (e.g. `0.5` = +0.5%). */
+  change24hPercent?: number
 }
 
 /** Balance entry from `GET /api/smart-account/balances`. */
@@ -283,6 +287,10 @@ export interface GetSmartAccountBalancesRequest {
 export interface GetSmartAccountBalancesResponse {
   rows: SmartAccountBalanceRow[]
   totalBalanceUsd?: string
+  /** Signed USD change of the priced holdings over 24h, 2dp (e.g. "-12.30"). */
+  totalChange24hUsd?: string
+  /** Signed percent change of the priced holdings over 24h, 2dp (e.g. "-3.10"). */
+  totalChange24hPercent?: string
 }
 
 export interface RecordKnownSacProbeRequest {
@@ -366,6 +374,8 @@ export interface CreateOrConnectDelegatedRequest {
 export interface CreateOrConnectDelegatedResponse {
   smartAccountAddress: string
   alreadyDeployed: boolean
+  /** Deployment transaction, when the API reports it. */
+  txHash?: string
 }
 
 /** GET /api/smart-account/delegated?gAddress=… — shape may include backend aliases */
@@ -385,6 +395,8 @@ export interface ImportMnemonicAccountResponse {
   gAddress: string
   smartAccountAddress: string
   alreadyDeployed: boolean
+  /** Deployment transaction, when the API reports it. */
+  txHash?: string
   account: StoredAccount
 }
 
@@ -557,6 +569,8 @@ export interface BackendWebauthnRegistrationFinishResponse {
   smartAccountAddress: string
   deployed: boolean
   alreadyDeployed: boolean
+  /** Deployment transaction, when the API reports it. */
+  txHash?: string
   [k: string]: unknown
 }
 
@@ -770,9 +784,6 @@ export interface GetMarketPricesResponse {
   pricesByCodeUpper: Record<string, MarketTokenPrice>
 }
 
-/** On-ramp crypto locked into a Transak / deposit-intent session. */
-export type DepositOnRampCrypto = 'XLM' | 'USDC'
-
 /** Per-funding-session latch-relayer deposit intent (`POST /v1/accounts/deposit-intent`). */
 export interface DepositIntent {
   intent_id: string
@@ -781,7 +792,7 @@ export interface DepositIntent {
   expires_at: string
   /**
    * Server-built on-ramp widget URL (snake_case from Latch API).
-   * MoonPay: HMAC-signed buy URL. Transak: Create Widget URL session (`widgetUrl`).
+   * MoonPay: HMAC-signed buy URL.
    */
   widget_url?: string
   /** Server-built on-ramp widget URL (camelCase alias). */
@@ -811,10 +822,6 @@ export interface CreateDepositIntentRequest {
   accountId: string
   /** When true, background opens the MoonPay buy tab after minting the intent. */
   openMoonPay?: boolean
-  /** When true, background opens the Transak widget tab after minting the intent. */
-  openTransak?: boolean
-  /** Required when `openTransak` is true — locked into the Transak session. */
-  cryptoCurrency?: DepositOnRampCrypto
 }
 
 export interface GetDepositIntentStatusRequest {
@@ -1099,9 +1106,11 @@ export type BackgroundRequestPayloadByType = {
   EXECUTE_DAPP_EXTERNAL_SIGN: {
     requestId: string
     accountId: string
+    /** Ignored by the signer: the background signs the build it stored for `requestId`. */
     prepared: BuildSendTxResponse
     submit: boolean
-    surface: 'popup' | 'sidepanel'
+    /** Omitted by the sign-request tab, which reads the response itself and has no popup to restore. */
+    surface?: 'popup' | 'sidepanel'
   }
   EXECUTE_MULTISIG_PASSKEY_APPROVE: {
     accountId: string

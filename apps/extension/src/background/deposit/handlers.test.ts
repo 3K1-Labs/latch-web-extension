@@ -8,7 +8,6 @@ const resolveAccessToken = vi.fn()
 const createDepositIntent = vi.fn()
 const fetchDepositIntentStatus = vi.fn()
 const openMoonPayBuyTab = vi.fn()
-const openTransakBuyTab = vi.fn()
 
 vi.mock('../storage', () => ({
   getAccounts: () => getAccounts(),
@@ -29,10 +28,6 @@ vi.mock('../api/deposit', () => ({
 
 vi.mock('../../lib/moonpayBuyUrl', () => ({
   openMoonPayBuyTab: (...args: unknown[]) => openMoonPayBuyTab(...args),
-}))
-
-vi.mock('../../lib/transakBuyUrl', () => ({
-  openTransakBuyTab: (...args: unknown[]) => openTransakBuyTab(...args),
 }))
 
 vi.mock('../cosign/v1AuthWallet', () => ({
@@ -89,8 +84,6 @@ describe('tryHandleDepositMessage', () => {
     createDepositIntent.mockReset()
     openMoonPayBuyTab.mockReset()
     openMoonPayBuyTab.mockResolvedValue(undefined)
-    openTransakBuyTab.mockReset()
-    openTransakBuyTab.mockResolvedValue(undefined)
   })
 
   afterEach(() => {
@@ -201,87 +194,5 @@ describe('tryHandleDepositMessage', () => {
         (data) => ({ ok: true, data })
       )
     ).rejects.toMatchObject({ code: 'moonpay_unsigned_url' } satisfies Partial<BackendError>)
-  })
-
-  it('opens Transak with backend widget_url and forwards provider options', async () => {
-    getAccounts.mockResolvedValue({
-      accounts: [passkeyAccount()],
-      activeAccountId: 'acc-1',
-    })
-    const intent: DepositIntent = {
-      intent_id: 'i1',
-      memo_id: '12345',
-      pool_address: 'GPOOL',
-      expires_at: '2026-01-01T00:00:00Z',
-      widget_url: 'https://global-stg.transak.com?sessionId=abc',
-    }
-    createDepositIntent.mockResolvedValue(intent)
-
-    const sendResponse = vi.fn()
-    await tryHandleDepositMessage(
-      {
-        type: 'CREATE_DEPOSIT_INTENT',
-        payload: { accountId: 'acc-1', openTransak: true, cryptoCurrency: 'USDC' },
-      },
-      sendResponse,
-      (data) => ({ ok: true, data })
-    )
-
-    expect(createDepositIntent).toHaveBeenCalledWith('CABC123', 'CABC123', {
-      provider: 'transak',
-      cryptoCurrency: 'USDC',
-    })
-    expect(openTransakBuyTab).toHaveBeenCalledWith({
-      widgetUrl: 'https://global-stg.transak.com?sessionId=abc',
-    })
-    expect(openMoonPayBuyTab).not.toHaveBeenCalled()
-    expect(sendResponse).toHaveBeenCalledWith({
-      ok: true,
-      data: expect.objectContaining({ memo_id: '12345' }),
-    })
-  })
-
-  it('rejects Transak when widget_url is missing', async () => {
-    getAccounts.mockResolvedValue({
-      accounts: [passkeyAccount()],
-      activeAccountId: 'acc-1',
-    })
-    createDepositIntent.mockResolvedValue({
-      intent_id: 'i1',
-      memo_id: '12345',
-      pool_address: 'GPOOL',
-      expires_at: '2026-01-01T00:00:00Z',
-    })
-
-    await expect(
-      tryHandleDepositMessage(
-        {
-          type: 'CREATE_DEPOSIT_INTENT',
-          payload: { accountId: 'acc-1', openTransak: true, cryptoCurrency: 'XLM' },
-        },
-        vi.fn(),
-        (data) => ({ ok: true, data })
-      )
-    ).rejects.toMatchObject({ code: 'transak_missing_widget_url' } satisfies Partial<BackendError>)
-    expect(openTransakBuyTab).not.toHaveBeenCalled()
-  })
-
-  it('rejects Transak without cryptoCurrency', async () => {
-    getAccounts.mockResolvedValue({
-      accounts: [passkeyAccount()],
-      activeAccountId: 'acc-1',
-    })
-
-    await expect(
-      tryHandleDepositMessage(
-        {
-          type: 'CREATE_DEPOSIT_INTENT',
-          payload: { accountId: 'acc-1', openTransak: true },
-        },
-        vi.fn(),
-        (data) => ({ ok: true, data })
-      )
-    ).rejects.toMatchObject({ code: 'transak_crypto_required' } satisfies Partial<BackendError>)
-    expect(createDepositIntent).not.toHaveBeenCalled()
   })
 })

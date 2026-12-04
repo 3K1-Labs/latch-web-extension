@@ -169,7 +169,9 @@ export function NewsCarousel({ className }: Props) {
 
   return (
     <div
-      className={['flex w-full flex-col items-center gap-2', className].filter(Boolean).join(' ')}
+      className={['flex w-full flex-col items-center gap-[11px]', className]
+        .filter(Boolean)
+        .join(' ')}
     >
       <div
         className="relative h-[100px] w-full overflow-hidden rounded-[20px]"
@@ -197,7 +199,7 @@ export function NewsCarousel({ className }: Props) {
                 type="button"
                 data-news-dismiss
                 aria-label="Dismiss"
-                className="absolute right-3 top-3 z-10 size-5"
+                className="absolute right-6 top-4 z-10 size-5"
                 onClick={(e) => onDismiss(slide.id, e)}
                 onPointerDown={(e) => e.stopPropagation()}
               >
@@ -210,7 +212,7 @@ export function NewsCarousel({ className }: Props) {
 
       {slidesCount > 1 ? (
         <div
-          className="flex items-center justify-center gap-0.5"
+          className="flex items-center justify-center gap-[2px]"
           aria-label="News carousel pagination"
         >
           {slides.map((slide, i) => {
@@ -225,7 +227,7 @@ export function NewsCarousel({ className }: Props) {
                 }}
                 className={[
                   'rounded-full transition-colors',
-                  isActive ? 'h-[10px] w-[14px] bg-primary' : 'size-[6px] bg-[#383838]',
+                  isActive ? 'h-[6px] w-[15px] bg-[#FFC508]' : 'size-[6px] bg-[#413F3F]',
                 ].join(' ')}
                 aria-label={`Go to slide ${i + 1}`}
                 aria-current={isActive ? 'true' : undefined}

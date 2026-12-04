@@ -12,7 +12,7 @@ import {
 } from './network/config'
 import { getAccounts } from './storage'
 import { getMarketPrices } from './marketPrices'
-import { computeBalanceUsd, computeTotalBalanceUsd } from './tokenPrices'
+import { computeBalanceUsd, computePortfolioChange24h, computeTotalBalanceUsd } from './tokenPrices'
 
 type Snapshot = {
   updatedAtMs: number
@@ -135,7 +135,8 @@ async function computeBalancesOnce(accountId: string): Promise<GetSmartAccountBa
   )
 
   const rows: SmartAccountBalanceRow[] = core.map((row, i) => {
-    const priceUsd = pricesByCodeUpper[row.code.toUpperCase()]?.priceUsd
+    const price = pricesByCodeUpper[row.code.toUpperCase()]
+    const priceUsd = price?.priceUsd
     const balanceUsd = computeBalanceUsd(row.amount, priceUsd)
     const iconSettled = iconResultsSettled[i]
     const iconUrl =
@@ -153,6 +154,8 @@ async function computeBalancesOnce(accountId: string): Promise<GetSmartAccountBa
       decimals: STELLAR_SAC_DISPLAY_DECIMALS,
       iconUrl,
       balanceUsd: balanceUsd ?? undefined,
+      ...(priceUsd != null && Number.isFinite(priceUsd) ? { priceUsd } : {}),
+      ...(price && Number.isFinite(price.change24h) ? { change24hPercent: price.change24h } : {}),
     }
   })
 
@@ -164,7 +167,15 @@ async function computeBalancesOnce(accountId: string): Promise<GetSmartAccountBa
       )
     ) ?? undefined
 
-  return { rows, totalBalanceUsd }
+  const change24h = computePortfolioChange24h(core, pricesByCodeUpper)
+
+  return {
+    rows,
+    totalBalanceUsd,
+    ...(change24h
+      ? { totalChange24hUsd: change24h.changeUsd, totalChange24hPercent: change24h.changePercent }
+      : {}),
+  }
 }
 
 async function computeBalancesWithRetry(

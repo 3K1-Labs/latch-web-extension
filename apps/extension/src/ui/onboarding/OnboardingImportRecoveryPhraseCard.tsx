@@ -1,12 +1,13 @@
-import {
-  OnboardingPrimaryButton,
-  OnboardingSecondaryButton,
-} from './components/OnboardingCardButtons'
-import { OnboardingCardHeader } from './components/OnboardingCardHeader'
-import { OnboardingSmallEmblem } from './components/OnboardingSmallEmblem'
-import { LatchLoadingOverlay } from '../components/LatchLoadingOverlay'
-import { RecoveryPhraseGrid } from './components/RecoveryPhraseGrid'
+import { LoadingScreen } from '../components/LoadingScreen'
+import { OnboardingBackButton } from './components/OnboardingBackButton'
+import { OnboardingCardLogo } from './components/OnboardingCardLogo'
+import { OnboardingPillButton } from './components/OnboardingPillButton'
+import { OnboardingSeedWordGrid } from './components/OnboardingSeedWordGrid'
 
+/**
+ * Figma `Import Recovery Phrase` (844:23986, valid phrase 845:24260) — 420×768.
+ * Continue sits at 50% opacity until all 12 words form a valid phrase.
+ */
 export function OnboardingImportRecoveryPhraseCard({
   words,
   onWordChange,
@@ -14,7 +15,6 @@ export function OnboardingImportRecoveryPhraseCard({
   isValidPhrase,
   verifying,
   onBack,
-  onClose,
   onImportWallet,
 }: {
   words: string[]
@@ -23,47 +23,40 @@ export function OnboardingImportRecoveryPhraseCard({
   isValidPhrase: boolean
   verifying: boolean
   onBack: () => void
-  onClose: () => void
   onImportWallet: () => void
 }) {
   return (
-    <div className="relative flex h-[600px] w-[420px] flex-col gap-2 overflow-hidden rounded-[24px] bg-[#1c1c1c] p-6 shadow-[-5px_6px_7.7px_rgba(9,9,9,0.3)]">
-      <OnboardingCardHeader onBack={onBack} onClose={onClose} />
+    <div className="relative h-[768px] w-[420px] overflow-clip rounded-[24px] bg-[#020202]">
+      <OnboardingBackButton onClick={onBack} disabled={verifying} />
+      <OnboardingCardLogo />
 
-      <div className="flex min-h-0 flex-1 flex-col gap-6">
-        <div className="flex min-h-0 flex-1 flex-col gap-6">
-          <div className="flex w-full shrink-0 flex-col items-center gap-2">
-            <OnboardingSmallEmblem />
-            <div className="flex w-full flex-col gap-2 text-center">
-              <h1 className="text-[22px] font-medium leading-[1.32] tracking-[-0.44px] text-[#fcfcfc]">
-                Import Your Recovery Phrase
-              </h1>
-              <div className="text-[16px] font-normal leading-[1.36] tracking-[-0.32px] text-[#b3b3b3]">
-                <p>Enter your 12-word recovery phrase in the </p>
-                <p>correct order</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex min-h-0 flex-1 flex-col justify-between">
-            <RecoveryPhraseGrid
-              words={words}
-              onWordChange={onWordChange}
-              onPasteWords={onPasteWords}
-            />
-
-            {isValidPhrase ? (
-              <OnboardingPrimaryButton onClick={onImportWallet} disabled={verifying}>
-                Import Wallet
-              </OnboardingPrimaryButton>
-            ) : (
-              <OnboardingSecondaryButton disabled>Import Wallet</OnboardingSecondaryButton>
-            )}
-          </div>
-        </div>
+      {/* 844:23997 */}
+      <div className="absolute left-[calc(50%-0.08px)] top-[135px] flex w-[372px] -translate-x-1/2 flex-col items-center gap-1 text-center">
+        <h1 className="whitespace-nowrap text-[24px] font-medium leading-8 text-white">
+          Import Recovery Phrase
+        </h1>
+        <p className="w-[334px] text-[18px] font-normal leading-[26px] text-[#706f6f]">
+          Enter your 12-word recovery phrase in the correct order
+        </p>
       </div>
 
-      {verifying ? <LatchLoadingOverlay label="Verifying..." /> : null}
+      <div className="absolute left-6 top-[255px]">
+        <OnboardingSeedWordGrid
+          words={words}
+          onWordChange={onWordChange}
+          onPasteWords={onPasteWords}
+        />
+      </div>
+
+      <OnboardingPillButton
+        onClick={onImportWallet}
+        disabled={!isValidPhrase || verifying}
+        className="absolute left-6 top-[626px] !w-[372px]"
+      >
+        Continue
+      </OnboardingPillButton>
+
+      {verifying ? <LoadingScreen placement="contained" label="Verifying..." /> : null}
     </div>
   )
 }

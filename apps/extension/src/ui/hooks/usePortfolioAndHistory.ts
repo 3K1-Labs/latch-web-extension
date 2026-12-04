@@ -14,6 +14,7 @@ import {
   groupHistoryItems,
   iconUrlForCode,
   mapTransactionToHistoryItem,
+  pairSwapLegs,
 } from '../lib/historyFormat'
 import {
   cancelBackgroundRequest,
@@ -24,6 +25,9 @@ import {
 import { createRequestId, shouldApplyBackgroundResult } from '../lib/requestSession'
 import type { HistorySectionVm } from '../types/history'
 import type { Page, Route } from '../routing/routes'
+
+/** 24h change of the priced portfolio, signed 2dp strings from the background. */
+export type BalanceChange24h = { usd: string; percent: string }
 
 export function usePortfolioAndHistory({
   accounts,
@@ -48,6 +52,7 @@ export function usePortfolioAndHistory({
 }) {
   const [portfolioRows, setPortfolioRows] = useState<SmartAccountBalanceRow[]>([])
   const [totalBalanceUsd, setTotalBalanceUsd] = useState<string | null>(null)
+  const [balanceChange24h, setBalanceChange24h] = useState<BalanceChange24h | null>(null)
   const [portfolioLoading, setPortfolioLoading] = useState(false)
   const [portfolioHydrated, setPortfolioHydrated] = useState(false)
   const [portfolioError, setPortfolioError] = useState<string | null>(null)
@@ -84,6 +89,7 @@ export function usePortfolioAndHistory({
     setPortfolioHydrated(false)
     setPortfolioRows([])
     setTotalBalanceUsd(null)
+    setBalanceChange24h(null)
     setHistorySections([])
     setPortfolioError(null)
     setHistoryError(null)
@@ -151,7 +157,7 @@ export function usePortfolioAndHistory({
         const items = (res.data?.items ?? []).map((row) =>
           mapTransactionToHistoryItem(row, iconUrlForCode(portfolioRowsRef.current, row.assetCode))
         )
-        setHistorySections(groupHistoryItems(items))
+        setHistorySections(groupHistoryItems(pairSwapLegs(items)))
       } catch (e) {
         if (historyRequestIdRef.current === requestId) {
           logLatchError('history', e)
@@ -209,6 +215,11 @@ export function usePortfolioAndHistory({
       }
       setPortfolioRows(res.data?.rows ?? [])
       setTotalBalanceUsd(res.data?.totalBalanceUsd ?? null)
+      setBalanceChange24h(
+        res.data?.totalChange24hUsd != null && res.data?.totalChange24hPercent != null
+          ? { usd: res.data.totalChange24hUsd, percent: res.data.totalChange24hPercent }
+          : null
+      )
     } catch (e) {
       if (portfolioRequestIdRef.current === requestId) {
         logLatchError('portfolio', e)
@@ -239,6 +250,7 @@ export function usePortfolioAndHistory({
       setPortfolioLoading(false)
       setPortfolioRows([])
       setTotalBalanceUsd(null)
+      setBalanceChange24h(null)
       setPortfolioError(null)
       return
     }
@@ -274,6 +286,7 @@ export function usePortfolioAndHistory({
   return {
     portfolioRows,
     totalBalanceUsd,
+    balanceChange24h,
     portfolioLoading,
     portfolioHydrated,
     portfolioError,

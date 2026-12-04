@@ -7,7 +7,7 @@ import { formatNetworkFeeLine, isUserPaidFeeErrorCode } from '../../lib/networkF
 import { fiatToCrypto } from '../../lib/sendAmount'
 import { SEND_SETUP_FAILED_CODE, type FetchSendFeeEstimate, type SendDraft } from '../../types/send'
 import { SendSummaryFacts } from './SendSummaryFacts'
-import { SendSummaryHeader } from './SendSummaryHeader'
+import { SendScreenHeader } from './SendScreenHeader'
 import { SendSummaryHero } from './SendSummaryHero'
 import { SendSummarySubmitButton } from './SendSummarySubmitButton'
 import { SendTransactionLoadingOverlay } from './SendTransactionLoadingOverlay'
@@ -47,7 +47,7 @@ export function SendSummaryScreen({
     return fiatToCrypto(draft.amount, priceUsd) ?? '0'
   }, [draft.amount, draft.inputMode, priceUsd])
 
-  const [feeDisplay, setFeeDisplay] = useState('Fast | —')
+  const [feeDisplay, setFeeDisplay] = useState('—')
   const [feeEstimating, setFeeEstimating] = useState(true)
   /** User-paid fee error from the estimate: the send would be refused, so block it here. */
   const [feeError, setFeeError] = useState<string | null>(null)
@@ -60,7 +60,7 @@ export function SendSummaryScreen({
     setFeeEstimating(true)
     setFeeError(null)
     setSetupFailed(false)
-    setFeeDisplay('Fast | —')
+    setFeeDisplay('—')
     onReviewedBuild(null)
     void onFetchFeeEstimate({
       onSettingUp: () => {
@@ -97,26 +97,27 @@ export function SendSummaryScreen({
   const errorMessage = sendError ?? feeError
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col gap-4 animate-screenIn">
-      <SendSummaryHeader onBack={onBack} disabled={isSending} />
-      <div className="h-px w-full shrink-0 bg-stroke" aria-hidden />
+    <div className="relative flex min-h-0 flex-1 flex-col animate-screenIn">
+      <SendScreenHeader title="Summary" onBack={onBack} backDisabled={isSending} />
 
-      <div className="flex min-h-0 flex-1 flex-col justify-between">
-        <div className="flex w-full flex-col items-center gap-3">
-          <SendSummaryHero amount={cryptoAmount} symbol={token.code} priceUsd={priceUsd} />
+      <div className="mt-7 flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <SendSummaryHero token={token} amount={cryptoAmount} priceUsd={priceUsd} />
+        <div className="mt-[45px]">
           <SendSummaryFacts
             recipientName={draft.recipientName}
             recipientAddress={draft.recipientAddress}
             networkLabel={networkLabel}
             feeDisplay={feeDisplay}
           />
-          {errorMessage && !isSending ? (
-            <p className="w-full text-center text-sm tracking-[-0.28px] text-red-300">
-              {errorMessage}
-            </p>
-          ) : null}
         </div>
+        {errorMessage && !isSending ? (
+          <p className="mt-3 w-full text-center text-[14px] leading-[22px] tracking-[0.14px] text-red-300">
+            {errorMessage}
+          </p>
+        ) : null}
+      </div>
 
+      <div className="mt-4 shrink-0">
         <SendSummarySubmitButton
           loading={isSending}
           disabled={feeEstimating || (feeError != null && !setupFailed)}
