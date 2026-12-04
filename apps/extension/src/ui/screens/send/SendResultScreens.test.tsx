@@ -10,7 +10,7 @@ import { SendSuccessScreen } from './SendSuccessScreen'
 
 afterEach(() => cleanup())
 
-const ADDR = 'GAE643AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE16C'
+const ADDR = 'GBE643AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE16C'
 const draft = {
   token: { code: 'XLM', sacContractId: 'C', amount: '10' },
   recipientAddress: ADDR,
@@ -38,7 +38,7 @@ describe('SendSuccessScreen', () => {
     )
     expect(screen.getByText('Token Sent!')).toBeTruthy()
     expect(
-      screen.getByText('0.000345XLM was successfully sent to Crownz Wallet {GAE643...E16C}')
+      screen.getByText('0.000345XLM was successfully sent to Crownz Wallet {GBE643...E16C}')
     ).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Back to Home' }))
     expect(onContinue).toHaveBeenCalled()
@@ -87,7 +87,7 @@ describe('SendFailureScreen', () => {
       />
     )
     expect(screen.getByText('Token not Sent!')).toBeTruthy()
-    expect(screen.getByText('0.000345XLM failed to send to {GAE643...E16C}')).toBeTruthy()
+    expect(screen.getByText('0.000345XLM failed to send to {GBE643...E16C}')).toBeTruthy()
     expect(screen.getByText('Insufficient balance')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Try Again' }))
     expect(onTryAgain).toHaveBeenCalled()
