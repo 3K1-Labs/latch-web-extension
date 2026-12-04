@@ -163,6 +163,10 @@ export interface SmartAccountBalanceRow {
   iconUrl?: string | null
   /** USD value from interim hardcoded prices (display string, 2 dp). */
   balanceUsd?: string
+  /** Unit price in USD from the same market price lookup as `balanceUsd`. */
+  priceUsd?: number
+  /** 24h price change in percent from the same lookup (e.g. `0.5` = +0.5%). */
+  change24hPercent?: number
 }
 
 /** Balance entry from `GET /api/smart-account/balances`. */
@@ -283,6 +287,10 @@ export interface GetSmartAccountBalancesRequest {
 export interface GetSmartAccountBalancesResponse {
   rows: SmartAccountBalanceRow[]
   totalBalanceUsd?: string
+  /** Signed USD change of the priced holdings over 24h, 2dp (e.g. "-12.30"). */
+  totalChange24hUsd?: string
+  /** Signed percent change of the priced holdings over 24h, 2dp (e.g. "-3.10"). */
+  totalChange24hPercent?: string
 }
 
 export interface RecordKnownSacProbeRequest {
