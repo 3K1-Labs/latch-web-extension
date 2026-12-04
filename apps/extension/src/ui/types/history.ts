@@ -15,6 +15,10 @@ export type HistoryItemVm = {
   createdAt: string
   from: string
   to: string
+  /** Which way value moved for this account (from the background row). */
+  direction?: 'sent' | 'received'
+  /** Set on a swap whose two legs (same tx hash) were paired into one item. */
+  swap?: { paid: HistoryItemVm; received: HistoryItemVm }
 }
 
 export type HistorySectionVm = {
