@@ -325,6 +325,7 @@ export async function tryHandleAccountsMessage(
           gAddress,
           smartAccountAddress: data.smartAccountAddress,
           alreadyDeployed: data.alreadyDeployed,
+          txHash: data.txHash,
           account,
         })
       )

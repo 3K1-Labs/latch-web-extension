@@ -374,6 +374,8 @@ export interface CreateOrConnectDelegatedRequest {
 export interface CreateOrConnectDelegatedResponse {
   smartAccountAddress: string
   alreadyDeployed: boolean
+  /** Deployment transaction, when the API reports it. */
+  txHash?: string
 }
 
 /** GET /api/smart-account/delegated?gAddress=… — shape may include backend aliases */
@@ -393,6 +395,8 @@ export interface ImportMnemonicAccountResponse {
   gAddress: string
   smartAccountAddress: string
   alreadyDeployed: boolean
+  /** Deployment transaction, when the API reports it. */
+  txHash?: string
   account: StoredAccount
 }
 
@@ -565,6 +569,8 @@ export interface BackendWebauthnRegistrationFinishResponse {
   smartAccountAddress: string
   deployed: boolean
   alreadyDeployed: boolean
+  /** Deployment transaction, when the API reports it. */
+  txHash?: string
   [k: string]: unknown
 }
 
