@@ -45,7 +45,7 @@ const prepared = (id: string): PrepareSwapTxResponse =>
 function setup() {
   return renderHook(() =>
     useSwapConfirmQuote({
-      route: 'swapConfirm',
+      route: 'swap',
       surface: 'popup',
       activeAccount: ACCOUNT,
       draft: DRAFT,
@@ -79,7 +79,7 @@ describe('useSwapConfirmQuote', () => {
     expect(messageTypes()).toEqual(['PREPARE_SWAP_TX'])
   })
 
-  it('runs rule setup only when the build reports missing rules, then shows the rebuilt fee', async () => {
+  it('waits for a Confirm click before rule setup, then shows the rebuilt fee', async () => {
     sendToBackground
       .mockResolvedValueOnce({
         ok: false,
@@ -91,6 +91,14 @@ describe('useSwapConfirmQuote', () => {
     act(() => result.current.setQuote(makeQuote()))
 
     expect(result.current.confirmBlocked).toBe(true)
+    await waitFor(() => expect(result.current.setupRequired).toBe(true))
+    // Nothing runs setup until the user clicks Confirm.
+    expect(messageTypes()).toEqual(['PREPARE_SWAP_TX'])
+    expect(result.current.reviewed).toBeNull()
+
+    await act(async () => {
+      await result.current.runRequiredSetup()
+    })
     await waitFor(() =>
       expect(result.current.reviewed?.networkFee).toEqual(prepared('after-setup').networkFee)
     )
@@ -107,10 +115,15 @@ describe('useSwapConfirmQuote', () => {
       .mockResolvedValueOnce({ ok: true, data: { result: 'already_configured' } })
     const { result } = setup()
     act(() => result.current.setQuote(makeQuote()))
+    await waitFor(() => expect(result.current.setupRequired).toBe(true))
+    await act(async () => {
+      await result.current.runRequiredSetup()
+    })
 
     await waitFor(() => expect(result.current.loading).toBe(false))
     expect(messageTypes()).toEqual(['PREPARE_SWAP_TX', 'RUN_SWAP_RULES_SETUP'])
     expect(result.current.reviewed).toBeNull()
+    expect(result.current.error).toBe('Swap setup did not complete. Try again.')
   })
 
   it('does not treat a build that still needs a signer reconfigure as reviewed', async () => {
@@ -121,6 +134,10 @@ describe('useSwapConfirmQuote', () => {
       .mockResolvedValueOnce({ ok: true, data: bundlerOnly })
     const { result } = setup()
     act(() => result.current.setQuote(makeQuote()))
+    await waitFor(() => expect(result.current.setupRequired).toBe(true))
+    await act(async () => {
+      await result.current.runRequiredSetup()
+    })
 
     await waitFor(() =>
       expect(result.current.error).toBe('Swap setup did not complete. Try again.')
@@ -137,6 +154,10 @@ describe('useSwapConfirmQuote', () => {
       .mockResolvedValueOnce({ ok: true, data: { result: 'already_configured' } })
     const { result } = setup()
     act(() => result.current.setQuote(makeQuote()))
+    await waitFor(() => expect(result.current.setupRequired).toBe(true))
+    await act(async () => {
+      await result.current.runRequiredSetup()
+    })
 
     await waitFor(() => expect(result.current.error).not.toBeNull())
     expect(result.current.reviewed).toBeNull()
@@ -152,6 +173,10 @@ describe('useSwapConfirmQuote', () => {
       .mockResolvedValueOnce({ ok: false, error: { message: 'setup broke' } })
     const { result } = setup()
     act(() => result.current.setQuote(makeQuote()))
+    await waitFor(() => expect(result.current.setupRequired).toBe(true))
+    await act(async () => {
+      await result.current.runRequiredSetup()
+    })
 
     await waitFor(() => expect(result.current.error).toBe('setup broke'))
     expect(result.current.reviewed).toBeNull()

@@ -35,9 +35,11 @@ import { swapQuotePayloadToVm } from './swapVm'
 export type SwapConfirmStep = 'confirm' | 'success' | 'failure'
 
 /**
- * State machine behind the swap confirm screen: quote refresh near expiry, fee prepare (with
- * one-time rule setup when the build reports missing rules), the reviewed prepare that Confirm
- * signs, and the submit lock that stops a refresh from replacing the quote mid-signing.
+ * State machine behind Confirm Swap on the swap screen (the separate approve screen is retired):
+ * quote refresh near expiry, fee prepare, one-time rule setup when the build reports missing
+ * rules (run from a Confirm click via `runRequiredSetup`, never while the user is typing), the
+ * reviewed prepare that Confirm signs, and the submit lock that stops a refresh from replacing
+ * the quote mid-signing.
  */
 export function useSwapConfirmQuote(args: {
   route: Route | string
@@ -69,6 +71,10 @@ export function useSwapConfirmQuote(args: {
   const forceRefreshRef = useRef(false)
   /** True from the moment Confirm starts signing until that attempt settles. */
   const submitLockRef = useRef(false)
+  /** The current build needs one-time swap-rule setup before it can be signed. */
+  const [setupRequired, setSetupRequired] = useState(false)
+  /** Setup already ran for this flow; a build that still needs it is a real failure. */
+  const setupAttemptedRef = useRef(false)
 
   const refreshQuoteForConfirm = useCallback(async (): Promise<SwapQuoteVm> => {
     if (!activeAccount?.id || !draft || !quote) {
@@ -98,7 +104,7 @@ export function useSwapConfirmQuote(args: {
 
   const quotePayloadForFee = quote?.quotePayload
   const quoteExpiresAt = quotePayloadForFee?.expiresAtMs
-  const onConfirmScreen = route === 'swapConfirm' && step === 'confirm'
+  const onConfirmScreen = route === 'swap' && step === 'confirm'
   const refreshInput =
     onConfirmScreen && quoteExpiresAt != null && quotePayloadForFee
       ? {
@@ -176,15 +182,14 @@ export function useSwapConfirmQuote(args: {
   }, [onConfirmScreen, busy, quoteNeedsRefresh, quoteExpiresAt, refreshTick])
 
   useEffect(() => {
-    if (
-      route !== 'swapConfirm' ||
-      step !== 'confirm' ||
-      !activeAccount?.id ||
-      !quotePayloadForFee ||
-      quoteNeedsRefresh
-    ) {
+    if (route !== 'swap' || step !== 'confirm' || !activeAccount?.id || !quotePayloadForFee) {
+      // No quote (amount cleared / being re-quoted): nothing is reviewed or loading.
+      setLoading(false)
+      setReviewed(null)
+      setSetupRequired(false)
       return
     }
+    if (quoteNeedsRefresh) return
     const preparedExpiresAt = quotePayloadForFee.expiresAtMs
     const account = activeAccount
     let cancelled = false
@@ -201,36 +206,6 @@ export function useSwapConfirmQuote(args: {
       return { res, startedAt }
     }
 
-    /** One-time swap-rule setup. Settles the pending outcome so a dead popup reopens here. */
-    const runSetup = async (): Promise<
-      { ok: true; result: 'configured' | 'already_configured' } | { ok: false; message: string }
-    > => {
-      const outcomePayload = { draft, quote }
-      try {
-        if (surface === 'popup') {
-          await writePendingWalletOutcome({
-            kind: 'swap',
-            status: 'in_progress',
-            payload: outcomePayload,
-          })
-        }
-        const setup = await sendToBackground<
-          BackgroundRequestPayloadByType['RUN_SWAP_RULES_SETUP'],
-          BackgroundResponseDataByType['RUN_SWAP_RULES_SETUP']
-        >({
-          type: 'RUN_SWAP_RULES_SETUP',
-          payload: { accountId: account.id, quote: quotePayloadForFee, surface, outcomePayload },
-        })
-        if (setup.ok && setup.data) return { ok: true, result: setup.data.result }
-        return { ok: false, message: friendlyError(setup.error) || 'Wallet setup failed.' }
-      } catch (e) {
-        logLatchError('swap:setup-rules', e)
-        return { ok: false, message: e instanceof Error ? e.message : String(e) }
-      } finally {
-        if (surface === 'popup') await clearPendingWalletOutcome().catch(() => undefined)
-      }
-    }
-
     const needsSetup = (res: Awaited<ReturnType<typeof prepareOnce>>['res']): boolean => {
       if (res.ok && res.data) return swapBuildNeedsSignerReconfigure(res.data, account)
       return (
@@ -240,21 +215,21 @@ export function useSwapConfirmQuote(args: {
       )
     }
 
+    setSetupRequired(false)
     void (async () => {
-      let attempt = await prepareOnce()
-      // Set up only when this build reports missing rules, then show the rebuilt fee.
-      if (needsSetup(attempt.res)) {
-        const setup = await runSetup()
-        if (cancelled) return
-        if (!setup.ok) {
-          setLoading(false)
-          setError(setup.message)
-          return
-        }
-        // `already_configured`: the failure was not about setup, so keep it rather than re-prepare.
-        if (setup.result === 'configured') attempt = await prepareOnce()
-      }
+      const attempt = await prepareOnce()
       if (cancelled) return
+      // Missing rules: Confirm runs the setup from the user's click, then prepares again.
+      if (needsSetup(attempt.res)) {
+        setLoading(false)
+        if (setupAttemptedRef.current) {
+          setError('Swap setup did not complete. Try again.')
+          setupAttemptedRef.current = false
+        } else {
+          setSetupRequired(true)
+        }
+        return
+      }
       const { res, startedAt } = attempt
       setLoading(false)
       if (res.ok && res.data) {
@@ -264,6 +239,7 @@ export function useSwapConfirmQuote(args: {
           return
         }
         setReviewed({ networkFee: res.data.networkFee ?? null, builtAt: startedAt })
+        setupAttemptedRef.current = false
         setNotice(null)
         const line = formatPreparedNetworkFeeLine(res.data)
         if (line) {
@@ -287,6 +263,56 @@ export function useSwapConfirmQuote(args: {
       cancelled = true
     }
   }, [route, step, activeAccount?.id, quotePayloadForFee, quoteNeedsRefresh, prepareNonce])
+
+  /**
+   * One-time swap-rule setup, started by a Confirm click. Settles the pending outcome so a dead
+   * popup reopens on the swap screen, then prepares again so the user reviews the real fee.
+   */
+  const runRequiredSetup = useCallback(async () => {
+    const account = activeAccount
+    const payload = quote?.quotePayload
+    if (!account?.id || !payload || !setupRequired) return
+    setSetupRequired(false)
+    setLoading(true)
+    setError(null)
+    const outcomePayload = { draft, quote }
+    try {
+      if (surface === 'popup') {
+        await writePendingWalletOutcome({
+          kind: 'swap',
+          status: 'in_progress',
+          payload: outcomePayload,
+        })
+      }
+      const setup = await sendToBackground<
+        BackgroundRequestPayloadByType['RUN_SWAP_RULES_SETUP'],
+        BackgroundResponseDataByType['RUN_SWAP_RULES_SETUP']
+      >({
+        type: 'RUN_SWAP_RULES_SETUP',
+        payload: { accountId: account.id, quote: payload, surface, outcomePayload },
+      })
+      if (!setup.ok || !setup.data) {
+        setLoading(false)
+        setError(friendlyError(setup.error) || 'Wallet setup failed.')
+        return
+      }
+      // `already_configured`: the build's failure was not about setup, so don't prepare again.
+      if (setup.data.result === 'already_configured') {
+        setLoading(false)
+        setError('Swap setup did not complete. Try again.')
+        return
+      }
+      setupAttemptedRef.current = true
+      setNotice('Wallet set up for swaps. Review the fee and confirm.')
+      setPrepareNonce((n) => n + 1)
+    } catch (e) {
+      logLatchError('swap:setup-rules', e)
+      setLoading(false)
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      if (surface === 'popup') await clearPendingWalletOutcome().catch(() => undefined)
+    }
+  }, [activeAccount, quote, draft, surface, setupRequired])
 
   /** Show `message`, drop the reviewed prepare, and load a fresh quote before Confirm can sign. */
   const refuseStaleQuote = useCallback((message: string) => {
@@ -363,6 +389,8 @@ export function useSwapConfirmQuote(args: {
     setLoading(false)
     setReviewed(null)
     setPrepareNonce(0)
+    setSetupRequired(false)
+    setupAttemptedRef.current = false
     attemptedAtRef.current.clear()
     entryExpiresRef.current = null
     forceRefreshRef.current = false
@@ -387,6 +415,8 @@ export function useSwapConfirmQuote(args: {
       feeLoading: loading,
       feeError: error != null,
     }),
+    setupRequired,
+    runRequiredSetup,
     checkBeforeConfirm,
     reviewAgain,
     beginSubmit,

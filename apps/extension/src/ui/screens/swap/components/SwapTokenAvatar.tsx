@@ -11,7 +11,7 @@ function tokenAvatarBg(token: SwapTokenVm): string {
   return 'bg-border'
 }
 
-function tokenIconUrl(token: SwapTokenVm): string | null {
+export function tokenIconUrl(token: SwapTokenVm): string | null {
   const sym = token.symbol.toUpperCase()
   if (sym === 'XLM' || token.name.toLowerCase() === 'stellar') return stellarIconUrl
   if (sym === 'USDT') return usdtIconUrl
