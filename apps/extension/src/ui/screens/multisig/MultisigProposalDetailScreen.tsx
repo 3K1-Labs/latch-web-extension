@@ -2,11 +2,14 @@ import React from 'react'
 
 import type { MultisigProposalDetail } from '@latch/types'
 
-import { OnboardingPrimaryButton } from '../../onboarding/components/OnboardingCardButtons'
+import { OnboardingPillButton } from '../../onboarding/components/OnboardingPillButton'
 import { proposalSummaryFromRow } from '../../lib/multisigProposal'
 import { proposalReadyToExecute } from '../../lib/multisigApprove'
-
-import { MultisigBackHeader } from './MultisigBackHeader'
+import { truncateMiddle } from '../../lib/sendAddress'
+import { CopyAddressChip } from '../settings/CopyAddressChip'
+import { FlowPage } from '../../components/page/FlowPage'
+import { MultisigProposalStatus } from './MultisigProposalStatus'
+import { FLOW_CARD_CLASS, FlowDetailRow, FlowError } from '../../components/page/flowUi'
 
 export function MultisigProposalDetailScreen({
   proposal,
@@ -34,49 +37,70 @@ export function MultisigProposalDetailScreen({
   onRefresh: () => void
 }) {
   const ready = proposal ? proposalReadyToExecute(proposal) : false
+  const recipient = proposal?.recipient?.trim()
+  const assetId = proposal?.assetId?.trim() ?? ''
+  // Short codes already read in full in the title; contract ids are shortened there.
+  const assetContractId = assetId.length > 12 ? assetId : null
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col gap-4">
-      <MultisigBackHeader onBack={onBack} />
-
-      {error ? <p className="text-sm text-red-400">{error}</p> : null}
-
-      {proposal ? (
-        <>
-          <div>
-            <h1 className="text-[22px] font-semibold text-[#fcfcfc]">Proposal</h1>
-            <p className="mt-2 text-base text-[#b3b3b3]">{proposalSummaryFromRow(proposal)}</p>
-            <p className="mt-1 text-sm capitalize text-[#b3b3b3]">{proposal.status ?? 'pending'}</p>
-            {proposal.threshold != null ? (
-              <p className="mt-2 text-sm text-primary">
-                {proposal.approvalCount ?? proposal.approvals?.length ?? 0}/{proposal.threshold}{' '}
-                approvals
-              </p>
-            ) : null}
-          </div>
-
-          <div className="mt-auto flex flex-col gap-3">
+    <FlowPage
+      title="Proposal"
+      onBack={onBack}
+      footer={
+        proposal ? (
+          <>
             {needsMyApproval ? (
-              <OnboardingPrimaryButton disabled={busy} onClick={onApprove}>
+              <OnboardingPillButton disabled={busy} onClick={onApprove}>
                 {busy ? (approveBusyLabel ?? 'Signing…') : (approveLabel ?? 'Approve')}
-              </OnboardingPrimaryButton>
+              </OnboardingPillButton>
             ) : null}
             {ready ? (
-              <OnboardingPrimaryButton disabled={busy} onClick={onExecute}>
-                {busy ? 'Submitting…' : 'Execute transaction'}
-              </OnboardingPrimaryButton>
+              <OnboardingPillButton disabled={busy} onClick={onExecute}>
+                {busy ? 'Submitting…' : 'Execute Transaction'}
+              </OnboardingPillButton>
             ) : null}
-            <button
-              type="button"
+            <OnboardingPillButton
+              variant="text"
+              className="!text-white"
               disabled={busy}
               onClick={onRefresh}
-              className="text-sm font-medium text-[#b3b3b3]"
             >
-              Refresh simulation
-            </button>
+              Refresh Simulation
+            </OnboardingPillButton>
+          </>
+        ) : undefined
+      }
+    >
+      {proposal ? (
+        <>
+          <p className="w-full shrink-0 break-words text-center text-[24px] font-semibold leading-8 text-white">
+            {proposalSummaryFromRow(proposal)}
+          </p>
+          <div className={`${FLOW_CARD_CLASS} flex flex-col gap-1 px-5 py-4`}>
+            {recipient ? (
+              <FlowDetailRow label="Recipient">
+                <span title={recipient}>{truncateMiddle(recipient, 6, 6)}</span>
+                <CopyAddressChip address={recipient} />
+              </FlowDetailRow>
+            ) : null}
+            {assetContractId ? (
+              <FlowDetailRow label="Asset">
+                <span title={assetContractId}>{truncateMiddle(assetContractId, 6, 6)}</span>
+                <CopyAddressChip address={assetContractId} />
+              </FlowDetailRow>
+            ) : null}
+            <FlowDetailRow label="Status">
+              <MultisigProposalStatus status={proposal.status} />
+            </FlowDetailRow>
+            {proposal.threshold != null ? (
+              <FlowDetailRow label="Approvals">
+                {proposal.approvalCount ?? proposal.approvals?.length ?? 0}/{proposal.threshold}
+              </FlowDetailRow>
+            ) : null}
           </div>
         </>
       ) : null}
-    </div>
+      {error ? <FlowError>{error}</FlowError> : null}
+    </FlowPage>
   )
 }

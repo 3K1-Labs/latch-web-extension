@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react'
 
 import type { MultisigJoinPreviewResponse, StoredAccount } from '@latch/types'
 
+import { ResultLayout, ResultPrimaryButton } from '../components/ResultLayout'
+import { SuccessMascot } from '../components/ResultMascots'
 import { friendlyError, sendToBackground } from '../lib/backgroundClient'
 import { formatMultisigInviteError } from '../lib/multisigErrors'
 import { apiSyncLocalMultisigAccounts } from '../lib/multisigFlow'
@@ -18,7 +20,6 @@ import {
 } from '../lib/multisigPasskey'
 import { storedAccountLabel } from '../lib/storedAccountLabel'
 import { JoinMultisigScreen } from '../screens/multisig/JoinMultisigScreen'
-import { OnboardingPrimaryButton } from '../onboarding/components/OnboardingCardButtons'
 import { toMultisigPasskeyOptions } from './MultisigPasskeyPicker'
 
 export type MultisigJoinWebauthnSurface = 'popup' | 'sidepanel'
@@ -170,19 +171,22 @@ export function MultisigJoinFlow({
 
   if (joined) {
     return (
-      <div className="flex h-full min-h-[420px] w-full flex-col items-center justify-between gap-6 py-4">
-        <div className="flex w-full flex-col items-center gap-3 text-center">
-          <h1 className="text-[22px] font-medium leading-[1.32] tracking-[-0.44px] text-[#fcfcfc]">
-            {walletSynced ? 'Wallet added' : "You're in"}
-          </h1>
-          <p className="max-w-[320px] text-[16px] leading-[1.4] tracking-[-0.32px] text-[#b3b3b3]">
+      <ResultLayout
+        mascot={<SuccessMascot />}
+        title={walletSynced ? 'Wallet Added!' : "You're in!"}
+        textGapClass="gap-[2.469px]"
+        message={
+          <p className="w-[331px] max-w-full text-[18px] font-medium leading-[26px] text-[#706f6f]">
             {walletSynced
               ? 'This multisig wallet is now in your Latch account list. Open the extension to view balances and proposals.'
               : 'Your passkey was added as a co-owner. The wallet will appear in Latch once the creator deploys it.'}
           </p>
-        </div>
-        <OnboardingPrimaryButton onClick={() => window.close()}>Close</OnboardingPrimaryButton>
-      </div>
+        }
+        onBack={() => window.close()}
+        onClose={() => window.close()}
+        footerPaddingClass="pb-2 pt-4"
+        footer={<ResultPrimaryButton label="Close" onClick={() => window.close()} />}
+      />
     )
   }
 

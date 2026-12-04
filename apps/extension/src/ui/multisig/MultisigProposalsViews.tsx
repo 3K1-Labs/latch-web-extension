@@ -17,7 +17,7 @@ import {
 import { apiGetProposal } from '../lib/multisigFlow'
 import { MultisigProposalDetailScreen } from '../screens/multisig/MultisigProposalDetailScreen'
 import { MultisigProposalsScreen } from '../screens/multisig/MultisigProposalsScreen'
-import { LatchLoadingOverlay } from '../components/LatchLoadingOverlay'
+import { LoadingScreen } from '../components/LoadingScreen'
 
 export function MultisigProposalsViews({
   route,
@@ -175,7 +175,7 @@ export function MultisigProposalsViews({
             onSetRoute('multisigProposalDetail')
           }}
         />
-        {proposalsLoading ? <LatchLoadingOverlay label="Loading..." /> : null}
+        {proposalsLoading ? <LoadingScreen label="Loading..." /> : null}
       </div>
     )
   }
@@ -245,7 +245,7 @@ export function MultisigProposalsViews({
               .finally(() => setProposalBusy(false))
           }}
         />
-        {proposalBusy && !activeProposal ? <LatchLoadingOverlay label="Loading..." /> : null}
+        {proposalBusy && !activeProposal ? <LoadingScreen label="Loading..." /> : null}
       </div>
     )
   }
