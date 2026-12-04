@@ -1,27 +1,27 @@
 import React, { useMemo, useState } from 'react'
 
-import chevronDownIconUrl from 'url:../../../../assets/home/icon-chevron-down.svg'
+import chevronDownIconUrl from 'url:../../../../assets/address-book/icon-chevron-down.svg'
 
 import { isValidStellarRecipient } from '../../lib/sendAddress'
 import { saveToAddressBook } from '../send/useAddressBook'
-import { SettingsScreenHeader } from './SettingsScreenHeader'
+import {
+  SETTINGS_FIELD_CLASS as FIELD_CLASS,
+  SETTINGS_FIELD_INPUT_CLASS as INPUT_CLASS,
+  SettingsFormField as AddressFormField,
+} from './SettingsFormField'
+import { SettingsPageHeader } from './SettingsPageHeader'
 
-function SettingsFormField({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex w-full flex-col gap-1">
-      <span className="text-base font-semibold leading-[1.31] tracking-[-0.16px] text-[#fcfcfc]">
-        {label}
-      </span>
-      {children}
-    </div>
-  )
-}
-
+/**
+ * Add address (Figma 914:33303). The design has no save control; "Save Address" is the
+ * standard white pill pinned to the bottom, enabled once the label and address are valid.
+ */
 export function AddAddressScreen({
+  surface,
   networkLabel,
   onBack,
   onSaved,
 }: {
+  surface: 'popup' | 'sidepanel'
   networkLabel: string
   onBack: () => void
   onSaved: () => void
@@ -30,9 +30,10 @@ export function AddAddressScreen({
   const [address, setAddress] = useState('')
   const [saving, setSaving] = useState(false)
 
-  const canSave = useMemo(() => {
-    return label.trim().length > 0 && isValidStellarRecipient(address) && !saving
-  }, [address, label, saving])
+  const canSave = useMemo(
+    () => label.trim().length > 0 && isValidStellarRecipient(address) && !saving,
+    [address, label, saving]
+  )
 
   const handleSave = async () => {
     if (!canSave) return
@@ -46,59 +47,69 @@ export function AddAddressScreen({
   }
 
   return (
-    <div className="flex h-full w-full min-h-0 flex-col gap-4">
-      <SettingsScreenHeader title="Address Book" onBack={onBack} />
+    <div
+      className={[
+        'flex h-full w-full min-h-0 flex-col bg-[#020202] px-6 pb-6',
+        surface === 'sidepanel' ? 'pt-8' : 'pt-7',
+      ].join(' ')}
+    >
+      <SettingsPageHeader title="Address Book" onBack={onBack} />
 
-      <div className="flex min-h-0 flex-1 flex-col justify-between">
-        <div className="flex w-full flex-col gap-2">
-          <SettingsFormField label="Network">
-            <div className="flex h-[52px] w-full items-center justify-between rounded-xl border border-[#383838] px-3">
-              <span className="text-base tracking-[-0.32px] text-[#fcfcfc]">{networkLabel}</span>
-              <img src={chevronDownIconUrl} alt="" className="size-6 shrink-0" aria-hidden />
+      <form
+        className="mt-10 flex min-h-0 flex-1 flex-col"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void handleSave()
+        }}
+      >
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
+          <AddressFormField label="Network">
+            <div className={FIELD_CLASS}>
+              <span className="min-w-0 flex-1 truncate text-[16px] font-normal leading-6 text-white">
+                {networkLabel}
+              </span>
+              <img src={chevronDownIconUrl} alt="" className="block size-6 shrink-0" aria-hidden />
             </div>
-          </SettingsFormField>
+          </AddressFormField>
 
-          <SettingsFormField label="Label">
-            <input
-              type="text"
-              value={label}
-              onChange={(e) => setLabel(e.target.value)}
-              placeholder="Label your address"
-              maxLength={32}
-              className="h-[52px] w-full rounded-xl border border-[#383838] bg-transparent px-3 text-base tracking-[-0.32px] text-[#fcfcfc] placeholder:text-[#b3b3b3] outline-none"
-            />
-          </SettingsFormField>
+          <AddressFormField label="Label" htmlFor="address-book-label">
+            <div className={FIELD_CLASS}>
+              <input
+                id="address-book-label"
+                type="text"
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                placeholder="Label your address"
+                maxLength={32}
+                className={INPUT_CLASS}
+              />
+            </div>
+          </AddressFormField>
 
-          <SettingsFormField label="Wallet Address">
-            <input
-              type="text"
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              placeholder="Input an address"
-              spellCheck={false}
-              className="h-[52px] w-full rounded-xl border border-[#383838] bg-transparent px-3 text-base tracking-[-0.32px] text-[#fcfcfc] placeholder:text-[#b3b3b3] outline-none"
-            />
-          </SettingsFormField>
+          <AddressFormField label="Wallet Address" htmlFor="address-book-address">
+            <div className={FIELD_CLASS}>
+              <input
+                id="address-book-address"
+                type="text"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                placeholder="Input an address"
+                spellCheck={false}
+                autoComplete="off"
+                className={INPUT_CLASS}
+              />
+            </div>
+          </AddressFormField>
         </div>
 
         <button
-          type="button"
+          type="submit"
           disabled={!canSave}
-          onClick={() => void handleSave()}
-          className={[
-            'relative h-12 w-full shrink-0 rounded-[32px] border px-5 py-3 text-base font-semibold tracking-[-0.16px] transition-all',
-            canSave
-              ? 'cursor-pointer border-[#f0a300] bg-primary text-[#121212] shadow-[0px_12px_13.1px_-8px_rgba(246,139,7,0.1)] hover:brightness-105 active:scale-[0.98]'
-              : 'cursor-not-allowed border-[#2b2a29] bg-[#383838] text-[#d7d7d7] shadow-[0px_12px_13.1px_-8px_rgba(56,56,56,0.1)]',
-          ].join(' ')}
+          className="mt-4 flex h-12 w-full shrink-0 items-center justify-center gap-2 rounded-[100px] bg-white px-6 py-3 text-[16px] font-medium leading-6 text-[#111] disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <span
-            aria-hidden
-            className="pointer-events-none absolute inset-0 rounded-[inherit] shadow-[inset_0px_2px_4px_0px_rgba(255,255,255,0.26)]"
-          />
-          Save Address
+          {saving ? 'Saving…' : 'Save Address'}
         </button>
-      </div>
+      </form>
     </div>
   )
 }

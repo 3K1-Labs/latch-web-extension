@@ -2,26 +2,32 @@ import React from 'react'
 
 import emptyMascotUrl from 'url:../../../../assets/address-book/empty-mascot.svg'
 
-export function AddressBookEmptyState() {
+/**
+ * Empty Address Book (Figma 914:33098): greyed mascot, title, hint pointing at the "+".
+ * Permissions reuses it with its own copy.
+ */
+export function AddressBookEmptyState({
+  title = 'Empty Address Book',
+  subtitle = 'Tap the "Add Icon" to start saving your frequently used addresses.',
+}: {
+  title?: string
+  subtitle?: string
+}) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
-      <div className="flex w-full flex-col items-center gap-[30px]">
+    <div className="mt-[58px] flex w-full flex-col items-center gap-[38px]">
+      <div className="relative h-[257px] w-[280.558px] shrink-0 mix-blend-luminosity">
         <img
           src={emptyMascotUrl}
           alt=""
-          className="h-[156px] w-[186px] shrink-0 object-contain"
-          width={186}
-          height={156}
           draggable={false}
+          className="absolute inset-x-0 top-0 block h-[104.1%] w-full max-w-none"
         />
-        <div className="flex w-full flex-col items-center gap-2 text-center">
-          <h2 className="w-full text-[22px] font-medium leading-[1.32] tracking-[-0.44px] text-[#fcfcfc]">
-            Empty Address Book
-          </h2>
-          <p className="w-full text-[16px] font-normal leading-[1.36] tracking-[-0.32px] text-[#b3b3b3]">
-            Tap the &quot;Add Icon&quot; to start saving your frequently used addresses.
-          </p>
-        </div>
+      </div>
+      <div className="flex w-full flex-col items-center gap-[2.469px] text-center">
+        <h2 className="text-[24px] font-semibold leading-8 text-white">{title}</h2>
+        <p className="w-[331px] max-w-full text-[18px] font-medium leading-[26px] text-[#706f6f]">
+          {subtitle}
+        </p>
       </div>
     </div>
   )

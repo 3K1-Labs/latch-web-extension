@@ -1,13 +1,49 @@
-import React, { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 
-import checkOffUrl from 'url:../../../../assets/permissions/check-off.svg'
-import checkOnEllipseUrl from 'url:../../../../assets/permissions/check-on-ellipse.svg'
-import checkOnPathUrl from 'url:../../../../assets/permissions/check-on-path.svg'
-import { SettingsScreenHeader } from './SettingsScreenHeader'
+import radioOnUrl from 'url:../../../../assets/settings/radio-on.svg'
+
+import { FlowPage } from '../../components/page/FlowPage'
+import { FLOW_CARD_CLASS, FlowSection } from '../../components/page/flowUi'
+import { OnboardingPillButton } from '../../onboarding/components/OnboardingPillButton'
 import { PermissionsProgressDots } from './permissions/PermissionsProgressDots'
+import {
+  SETTINGS_FIELD_CLASS,
+  SETTINGS_FIELD_INPUT_CLASS,
+  SettingsFormField,
+} from './SettingsFormField'
 
 type DurationOption = '1hour' | '1day' | '1week' | '1month'
 type AllowedAction = 'transfer' | 'swap' | 'offers'
+
+/** Form state, held by PermissionsFlow so going back and forth keeps what was entered. */
+export type SessionLimitsForm = {
+  duration: DurationOption | null
+  limit: string
+  allowed: Record<AllowedAction, boolean>
+}
+
+export const EMPTY_SESSION_LIMITS: SessionLimitsForm = {
+  duration: null,
+  limit: '',
+  allowed: { transfer: false, swap: false, offers: false },
+}
+
+const DURATIONS: { value: DurationOption; label: string }[] = [
+  { value: '1hour', label: '1 Hour' },
+  { value: '1day', label: '1 Day' },
+  { value: '1week', label: '1 Week' },
+  { value: '1month', label: '1 Month' },
+]
+
+const ACTIONS: { action: AllowedAction; title: string; subtitle: string }[] = [
+  {
+    action: 'transfer',
+    title: 'Transfer Tokens',
+    subtitle: 'Allow sending funds within limit',
+  },
+  { action: 'swap', title: 'Swap Tokens', subtitle: 'Allow trading tokens on DEX' },
+  { action: 'offers', title: 'Manage Offers', subtitle: 'Create or cancel trade offers' },
+]
 
 function DurationButton({
   label,
@@ -21,31 +57,16 @@ function DurationButton({
   return (
     <button
       type="button"
+      role="radio"
+      aria-checked={selected}
       onClick={onClick}
       className={[
-        'flex h-[52px] w-full items-center justify-center rounded-[14px] bg-[#2a2928] p-3',
-        selected ? 'border border-[#f0a300]' : 'border border-transparent',
+        'flex h-12 w-full items-center justify-center rounded-[40px] border border-solid bg-[#0f0f0f] px-5 text-[16px] font-medium leading-6',
+        selected ? 'border-[#76b101] text-white' : 'border-[#1a1a1a] text-[#706f6f]',
       ].join(' ')}
     >
-      <span className="text-[14px] font-normal leading-[1.34] tracking-[-0.28px] text-[#b3b3b3]">
-        {label}
-      </span>
+      {label}
     </button>
-  )
-}
-
-function ActionCheck({ checked }: { checked: boolean }) {
-  if (!checked) {
-    return <img src={checkOffUrl} alt="" className="size-4 shrink-0" aria-hidden />
-  }
-
-  return (
-    <span className="relative size-4 shrink-0" aria-hidden>
-      <img src={checkOnEllipseUrl} alt="" className="absolute inset-0 size-full" />
-      <span className="absolute inset-[35.71%_35.71%_35.71%_28.57%]">
-        <img src={checkOnPathUrl} alt="" className="block size-full" />
-      </span>
-    </span>
   )
 }
 
@@ -63,26 +84,38 @@ function AllowedActionRow({
   return (
     <button
       type="button"
+      role="checkbox"
+      aria-checked={checked}
       onClick={onToggle}
-      className="flex w-full items-center gap-2 rounded-[14px] bg-[#2a2928] p-3 text-left"
+      className={`${FLOW_CARD_CLASS} flex items-center justify-between gap-3 px-5 py-[14px] text-left`}
     >
-      <ActionCheck checked={checked} />
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <p className="text-[16px] font-semibold leading-[1.31] tracking-[-0.16px] text-[#fcfcfc]">
-          {title}
-        </p>
-        <p className="text-[14px] font-normal leading-[1.34] tracking-[-0.28px] text-[#b3b3b3]">
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="text-[16px] font-medium leading-6 text-white">{title}</span>
+        <span className="text-[14px] font-normal leading-5 tracking-[0.14px] text-[#706f6f]">
           {subtitle}
-        </p>
-      </div>
+        </span>
+      </span>
+      {checked ? (
+        <img src={radioOnUrl} alt="" className="block size-5 shrink-0" aria-hidden />
+      ) : (
+        // radio-off.svg is nearly the card's own color, so the empty ring is drawn lighter here.
+        <span
+          className="block size-5 shrink-0 rounded-full border border-solid border-[#383838]"
+          aria-hidden
+        />
+      )}
     </button>
   )
 }
 
 export function SetLimitsScreen({
+  form,
+  onFormChange,
   onBack,
   onContinue,
 }: {
+  form: SessionLimitsForm
+  onFormChange: (form: SessionLimitsForm) => void
   onBack: () => void
   onContinue: (result: {
     duration: '1 Hour' | '1 Day' | '1 Week' | '1 Month'
@@ -91,13 +124,7 @@ export function SetLimitsScreen({
     allowed: Array<'Transfer' | 'Swap' | 'Offers'>
   }) => void
 }) {
-  const [duration, setDuration] = useState<DurationOption | null>(null)
-  const [limit, setLimit] = useState('')
-  const [allowed, setAllowed] = useState<Record<AllowedAction, boolean>>({
-    transfer: false,
-    swap: false,
-    offers: false,
-  })
+  const { duration, limit, allowed } = form
 
   const canContinue = useMemo(() => {
     if (!duration) return false
@@ -124,99 +151,12 @@ export function SetLimitsScreen({
   ].filter((x): x is 'Transfer' | 'Swap' | 'Offers' => x != null)
 
   return (
-    <div className="flex h-full w-full min-h-0 flex-col gap-4">
-      <SettingsScreenHeader
-        title="Set Limits"
-        onBack={onBack}
-        rightAction={<PermissionsProgressDots activeCount={2} />}
-      />
-
-      <div className="flex min-h-0 flex-1 flex-col justify-between gap-6">
-        <div className="flex w-full flex-col gap-2">
-          <div className="flex w-full flex-col gap-1">
-            <p className="text-[16px] font-semibold leading-[1.31] tracking-[-0.16px] text-[#fcfcfc]">
-              Duration
-            </p>
-          </div>
-
-          <div className="flex w-full flex-col gap-3">
-            <div className="grid w-full grid-cols-2 gap-2">
-              <DurationButton
-                label="1 Hour"
-                selected={duration === '1hour'}
-                onClick={() => setDuration('1hour')}
-              />
-              <DurationButton
-                label="1 Day"
-                selected={duration === '1day'}
-                onClick={() => setDuration('1day')}
-              />
-            </div>
-            <div className="grid w-full grid-cols-2 gap-2">
-              <DurationButton
-                label="1 Week"
-                selected={duration === '1week'}
-                onClick={() => setDuration('1week')}
-              />
-              <DurationButton
-                label="1 Month"
-                selected={duration === '1month'}
-                onClick={() => setDuration('1month')}
-              />
-            </div>
-          </div>
-
-          <div className="mt-1 flex w-full flex-col gap-1">
-            <p className="text-[16px] font-semibold leading-[1.31] tracking-[-0.16px] text-[#fcfcfc]">
-              Total Spending Limit
-            </p>
-            <div className="flex h-[52px] w-full items-center justify-between rounded-xl border border-[#383838] px-3">
-              <input
-                type="text"
-                inputMode="decimal"
-                value={limit}
-                onChange={(e) => setLimit(e.target.value)}
-                placeholder="0.00"
-                className="min-w-0 flex-1 bg-transparent text-[16px] tracking-[-0.32px] text-[#fcfcfc] placeholder:text-[#b3b3b3] outline-none"
-              />
-              <div className="shrink-0 rounded-xl bg-[#222121] px-2 py-2">
-                <span className="text-center text-[14px] font-normal leading-[1.34] tracking-[-0.28px] text-[#fcfcfc]">
-                  USDC
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-1 flex w-full flex-col gap-3">
-            <p className="text-[16px] font-semibold leading-[1.31] tracking-[-0.16px] text-[#fcfcfc]">
-              Allowed Actions
-            </p>
-
-            <div className="flex w-full flex-col gap-3">
-              <AllowedActionRow
-                title="Transfer Tokens"
-                subtitle="Allow sending funds within limit"
-                checked={allowed.transfer}
-                onToggle={() => setAllowed((s) => ({ ...s, transfer: !s.transfer }))}
-              />
-              <AllowedActionRow
-                title="Swap Tokens"
-                subtitle="Allow trading tokens on DEX"
-                checked={allowed.swap}
-                onToggle={() => setAllowed((s) => ({ ...s, swap: !s.swap }))}
-              />
-              <AllowedActionRow
-                title="Manage Offers"
-                subtitle="Create or cancel trade offers"
-                checked={allowed.offers}
-                onToggle={() => setAllowed((s) => ({ ...s, offers: !s.offers }))}
-              />
-            </div>
-          </div>
-        </div>
-
-        <button
-          type="button"
+    <FlowPage
+      title="Set Limits"
+      onBack={onBack}
+      rightAction={<PermissionsProgressDots activeCount={2} />}
+      footer={
+        <OnboardingPillButton
           disabled={!canContinue}
           onClick={() => {
             if (!canContinue || !durationLabel) return
@@ -227,27 +167,53 @@ export function SetLimitsScreen({
               allowed: allowedLabels,
             })
           }}
-          className={[
-            'relative h-12 w-full shrink-0 overflow-hidden rounded-[32px] border px-5 py-3 text-[16px] font-semibold leading-[1.31] tracking-[-0.16px]',
-            canContinue
-              ? 'border-[#f0a300] text-[#121212] shadow-[0px_12px_13.1px_-8px_rgba(246,139,7,0.1)]'
-              : 'border-[#2b2a29] text-[#d7d7d7] shadow-[0px_12px_13.1px_-8px_rgba(56,56,56,0.1)]',
-          ].join(' ')}
         >
-          <span
-            aria-hidden
-            className={[
-              'pointer-events-none absolute inset-0 rounded-[32px]',
-              canContinue ? 'bg-[#ffad00]' : 'bg-[#383838]',
-            ].join(' ')}
+          Continue
+        </OnboardingPillButton>
+      }
+    >
+      <FlowSection label="Duration">
+        <div role="radiogroup" aria-label="Duration" className="grid w-full grid-cols-2 gap-3">
+          {DURATIONS.map((option) => (
+            <DurationButton
+              key={option.value}
+              label={option.label}
+              selected={duration === option.value}
+              onClick={() => onFormChange({ ...form, duration: option.value })}
+            />
+          ))}
+        </div>
+      </FlowSection>
+
+      <SettingsFormField label="Total Spending Limit" htmlFor="session-limit">
+        <div className={SETTINGS_FIELD_CLASS}>
+          <input
+            id="session-limit"
+            type="text"
+            inputMode="decimal"
+            value={limit}
+            onChange={(e) => onFormChange({ ...form, limit: e.target.value })}
+            placeholder="0.00"
+            autoComplete="off"
+            className={SETTINGS_FIELD_INPUT_CLASS}
           />
-          <span className="relative">Continue</span>
-          <span
-            aria-hidden
-            className="pointer-events-none absolute inset-0 rounded-[inherit] shadow-[inset_0px_2px_4px_0px_rgba(255,255,255,0.26)]"
+          <span className="shrink-0 text-[16px] font-medium leading-6 text-white">USDC</span>
+        </div>
+      </SettingsFormField>
+
+      <FlowSection label="Allowed Actions">
+        {ACTIONS.map(({ action, title, subtitle }) => (
+          <AllowedActionRow
+            key={action}
+            title={title}
+            subtitle={subtitle}
+            checked={allowed[action]}
+            onToggle={() =>
+              onFormChange({ ...form, allowed: { ...allowed, [action]: !allowed[action] } })
+            }
           />
-        </button>
-      </div>
-    </div>
+        ))}
+      </FlowSection>
+    </FlowPage>
   )
 }
