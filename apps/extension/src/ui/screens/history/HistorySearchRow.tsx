@@ -1,33 +1,50 @@
 import React from 'react'
-import { RefreshCw, Search } from 'lucide-react'
 
+import filterIconUrl from 'url:../../../../assets/history/icon-filter.svg'
+import searchIconUrl from 'url:../../../../assets/history/icon-search.svg'
+
+/** Search field + filter button (Figma 897:32354). */
 export function HistorySearchRow({
   value,
   onChange,
-  onRefreshClick,
+  onFilterClick,
 }: {
   value: string
   onChange: (next: string) => void
-  onRefreshClick?: () => void
+  onFilterClick?: () => void
 }) {
   return (
-    <div className="flex items-center gap-2 shrink-0">
-      <div className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-2xl border border-border/40 bg-surface px-4 py-2.5 text-fg/80">
+    <div className="flex w-full shrink-0 items-center gap-2">
+      <label className="flex h-12 min-w-0 flex-1 items-center gap-[10px] overflow-clip rounded-[40px] border border-solid border-[#1a1a1a] pl-[19px] pr-4">
+        <span className="relative size-4 shrink-0 overflow-clip">
+          <img
+            src={searchIconUrl}
+            alt=""
+            className="absolute left-[8.34%] top-[8.33%] block h-[90.89%] w-[79.61%]"
+            aria-hidden
+          />
+        </span>
         <input
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          placeholder="Search for transactions ..."
-          className="w-full bg-transparent text-sm font-semibold outline-none placeholder:text-fg/40 text-fg"
+          placeholder="Search for transactions..."
+          aria-label="Search for transactions"
+          className="h-[22px] min-w-0 flex-1 bg-transparent text-[14px] font-normal leading-[22px] tracking-[0.14px] text-white outline-none placeholder:text-[#a09f9f]"
         />
-        <Search className="h-[18px] w-[18px] shrink-0 text-fg/40" strokeWidth={2.5} aria-hidden />
-      </div>
+      </label>
       <button
         type="button"
-        onClick={onRefreshClick}
-        className="grid h-[42px] w-[42px] shrink-0 place-items-center rounded-2xl border border-border/40 bg-surface text-fg/60 hover:bg-surface/70 hover:text-fg active:bg-surface/85 transition-all"
-        aria-label="Refresh"
+        onClick={onFilterClick}
+        disabled={!onFilterClick}
+        className="relative h-12 w-14 shrink-0 overflow-clip rounded-[40px] border border-solid border-[#1a1a1a] disabled:cursor-default"
+        aria-label="Filters"
       >
-        <RefreshCw className="h-[18px] w-[18px]" strokeWidth={2.5} aria-hidden />
+        <img
+          src={filterIconUrl}
+          alt=""
+          className="absolute left-1/2 top-[11px] block size-6 -translate-x-1/2"
+          aria-hidden
+        />
       </button>
     </div>
   )
