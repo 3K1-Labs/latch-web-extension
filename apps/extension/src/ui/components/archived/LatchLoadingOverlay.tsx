@@ -1,3 +1,4 @@
+/** ARCHIVED — not mounted. Replaced by `LoadingScreen` / `LatchLoader` (Figma 1775:27674). */
 import { LatchLoadingMark } from './LatchLoadingMark'
 
 export function LatchLoadingOverlay({

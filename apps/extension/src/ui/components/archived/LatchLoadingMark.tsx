@@ -1,7 +1,8 @@
+/** ARCHIVED — not mounted. Replaced by `LoadingScreen` / `LatchLoader` (Figma 1775:27674). */
 import { useId, type CSSProperties } from 'react'
 
-import glowUrl from 'url:../../../assets/loading/glow.svg'
-import logoSymbolUrl from 'url:../../../assets/loading/logo-symbol.svg'
+import glowUrl from 'url:../../../../assets/loading/glow.svg'
+import logoSymbolUrl from 'url:../../../../assets/loading/logo-symbol.svg'
 
 const RING_RADIUS = 54
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS

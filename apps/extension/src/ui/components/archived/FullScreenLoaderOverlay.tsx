@@ -1,3 +1,4 @@
+/** ARCHIVED — not mounted. Replaced by `LoadingScreen` / `LatchLoader` (Figma 1775:27674). */
 import React from 'react'
 
 import { LatchLoadingMark } from './LatchLoadingMark'
