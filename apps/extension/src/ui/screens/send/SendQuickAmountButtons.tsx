@@ -1,6 +1,7 @@
 import React from 'react'
 
-const PRESETS = [50, 500, 1000] as const
+/** USD presets (Figma 908:19344). They share the row so it fits the 312px popup column. */
+const PRESETS = [100, 500, 1000] as const
 
 export function SendQuickAmountButtons({
   onSelect,
@@ -10,14 +11,14 @@ export function SendQuickAmountButtons({
   disabled?: boolean
 }) {
   return (
-    <div className="flex w-full shrink-0 gap-3">
+    <div className="flex w-full shrink-0 items-center gap-3">
       {PRESETS.map((usd) => (
         <button
           key={usd}
           type="button"
           disabled={disabled}
           onClick={() => onSelect(usd)}
-          className="flex h-[52px] flex-1 items-center justify-center rounded-[14px] bg-[#2a2928] p-3 text-base font-semibold leading-[1.31] tracking-[-0.16px] text-[#b3b3b3] disabled:cursor-not-allowed disabled:opacity-40"
+          className="flex min-w-0 flex-1 items-center justify-center rounded-[40px] border border-solid border-[#1a1a1a] bg-[#0f0f0f] px-4 py-3 text-[16px] font-normal leading-6 tracking-[0.32px] text-white disabled:cursor-not-allowed disabled:opacity-40"
         >
           ${usd}
         </button>

@@ -3,27 +3,14 @@ import React from 'react'
 import { truncateMiddle } from '../../lib/sendAddress'
 import { SendSummaryFactRow } from './SendSummaryFactRow'
 
-function RecipientSummaryValue({
-  recipientName,
-  recipientAddress,
-}: {
-  recipientName?: string
-  recipientAddress: string
-}) {
-  const addressLabel = `{${truncateMiddle(recipientAddress, 6, 4)}}`
-
-  if (!recipientName) {
-    return <span className="truncate">{addressLabel}</span>
-  }
-
-  return (
-    <span className="truncate">
-      <span>{recipientName}</span>
-      <span className="font-normal">{` ${addressLabel}`}</span>
-    </span>
-  )
+/** "My Wallet (8xMe...HsKr)", or just the short address when unnamed. */
+export function formatSummaryRecipient(recipientAddress: string, recipientName?: string): string {
+  const short = truncateMiddle(recipientAddress, 4, 4)
+  const name = recipientName?.trim()
+  return name ? `${name} (${short})` : short
 }
 
+/** Recipient / Network / Network Fee (Figma 908:19693). */
 export function SendSummaryFacts({
   recipientName,
   recipientAddress,
@@ -36,18 +23,13 @@ export function SendSummaryFacts({
   feeDisplay: string
 }) {
   return (
-    <div className="flex w-full flex-col gap-4">
+    <div className="flex w-full flex-col gap-1">
       <SendSummaryFactRow
-        label="To"
-        value={
-          <RecipientSummaryValue
-            recipientName={recipientName}
-            recipientAddress={recipientAddress}
-          />
-        }
+        label="Recipient"
+        value={formatSummaryRecipient(recipientAddress, recipientName)}
       />
       <SendSummaryFactRow label="Network" value={networkLabel} />
-      <SendSummaryFactRow label="Network Fee" value={feeDisplay} showChevron />
+      <SendSummaryFactRow label="Network Fee" value={feeDisplay} />
     </div>
   )
 }

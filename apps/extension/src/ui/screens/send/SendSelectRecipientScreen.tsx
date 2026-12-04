@@ -1,56 +1,61 @@
-import React, { useMemo, useState } from 'react'
+import React, { useMemo } from 'react'
 
-import type { SmartAccountBalanceRow } from '@latch/types'
-
-import { OnboardingPrimaryButton } from '../../onboarding/components/OnboardingCardButtons'
 import { isValidStellarRecipient } from '../../lib/sendAddress'
-import { SendAddressBookSection } from './SendAddressBookSection'
+import type { SendRecipientVm } from './SendRecipientRow'
 import { SendRecipientAddressField } from './SendRecipientAddressField'
-import { SendSelectRecipientHeader } from './SendSelectRecipientHeader'
-import { SendSelectTokenSearchRow } from './SendSelectTokenSearchRow'
+import { SendRecipientSection } from './SendRecipientSection'
+import { SendScreenHeader } from './SendScreenHeader'
 import { useAddressBook } from './useAddressBook'
 
+/** Recipient Details (Figma 908:18931). */
 export function SendSelectRecipientScreen({
-  token,
   recipientAddress,
+  recentRecipients,
+  knownNamesByAddress,
   onRecipientChange,
   onBack,
   onContinue,
 }: {
-  token: SmartAccountBalanceRow
   recipientAddress: string
+  /** Newest-first addresses this account recently sent to. */
+  recentRecipients: string[]
+  /** Labels for the user's own wallets, keyed by address. */
+  knownNamesByAddress: Record<string, string>
   onRecipientChange: (address: string, name?: string) => void
   onBack: () => void
   onContinue: () => void
 }) {
   const { entries } = useAddressBook()
-  const [search, setSearch] = useState('')
   const valid = useMemo(() => isValidStellarRecipient(recipientAddress), [recipientAddress])
 
-  const filteredEntries = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    if (!q) return entries
-    return entries.filter(
-      (entry) => entry.name.toLowerCase().includes(q) || entry.address.toLowerCase().includes(q)
-    )
-  }, [entries, search])
+  const addressBook = useMemo<SendRecipientVm[]>(
+    () => entries.map((e) => ({ id: e.id, name: e.name, address: e.address })),
+    [entries]
+  )
+
+  const recent = useMemo<SendRecipientVm[]>(() => {
+    const bookNames = new Map(entries.map((e) => [e.address.trim(), e.name]))
+    return recentRecipients.map((address) => ({
+      id: `recent:${address}`,
+      name: bookNames.get(address) ?? knownNamesByAddress[address] ?? null,
+      address,
+    }))
+  }, [entries, recentRecipients, knownNamesByAddress])
 
   const tryContinue = () => {
     if (valid) onContinue()
   }
 
+  const select = (recipient: SendRecipientVm) => {
+    onRecipientChange(recipient.address, recipient.name ?? undefined)
+    onContinue()
+  }
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-5 animate-screenIn">
-      <SendSelectRecipientHeader title={`Select ${token.code}`} onBack={onBack} />
+    <div className="flex min-h-0 flex-1 flex-col animate-screenIn">
+      <SendScreenHeader title="Recipient Details" onBack={onBack} />
 
-      <SendSelectTokenSearchRow
-        value={search}
-        onChange={setSearch}
-        placeholder="Search for addresses ..."
-        filterAriaLabel="Filter addresses"
-      />
-
-      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-auto">
+      <div className="mt-12">
         <SendRecipientAddressField
           value={recipientAddress}
           onChange={(v) => onRecipientChange(v)}
@@ -58,38 +63,21 @@ export function SendSelectRecipientScreen({
             if (e.key === 'Enter') tryContinue()
           }}
         />
-
-        <SendAddressBookSection
-          hasSavedEntries={entries.length > 0}
-          entries={filteredEntries}
-          onSelect={(entry) => {
-            onRecipientChange(entry.address, entry.name)
-            onContinue()
-          }}
-        />
       </div>
 
-      <div className="shrink-0">
-        {valid ? (
-          <OnboardingPrimaryButton onClick={tryContinue}>Continue</OnboardingPrimaryButton>
-        ) : (
-          <button
-            type="button"
-            disabled
-            className="relative flex h-[50px] w-full cursor-not-allowed items-center justify-center overflow-hidden rounded-[32px] border border-[#2b2a29] px-5 py-3 text-[18px] font-semibold leading-[1.31] tracking-[-0.18px] text-[#d7d7d7] shadow-[0px_12px_13.1px_-8px_rgba(56,56,56,0.1)]"
-          >
-            <span
-              aria-hidden
-              className="pointer-events-none absolute inset-0 rounded-[32px] bg-[#383838]"
-            />
-            <span className="relative">Continue</span>
-            <span
-              aria-hidden
-              className="pointer-events-none absolute inset-0 rounded-[32px] shadow-[inset_0px_2px_4px_0px_rgba(255,255,255,0.26)]"
-            />
-          </button>
-        )}
+      <div className="mt-7 flex min-h-0 flex-1 flex-col gap-[30px] overflow-auto pb-6">
+        <SendRecipientSection title="Address Book" recipients={addressBook} onSelect={select} />
+        <SendRecipientSection title="Most Recent" recipients={recent} onSelect={select} />
       </div>
+
+      <button
+        type="button"
+        onClick={tryContinue}
+        disabled={!valid}
+        className="flex h-12 w-full shrink-0 items-center justify-center gap-2 rounded-[100px] bg-white px-6 py-3 text-[16px] font-medium leading-6 text-[#111] disabled:opacity-50"
+      >
+        Continue
+      </button>
     </div>
   )
 }
