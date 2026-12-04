@@ -1,13 +1,18 @@
+/**
+ * ARCHIVED — not mounted. The redesigned screens have no bottom nav; main tabs are reached
+ * from Home (Swap / History / Explore entry points). Kept on disk in case the nav returns.
+ * The `.latch-nav-*` styles it uses are still in `src/style.css`.
+ */
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
-import exploreActiveIconUrl from 'url:../../../../../assets/home/nav-explore-active.svg'
-import exploreIconUrl from 'url:../../../../../assets/home/nav-explore.svg'
-import historyActiveIconUrl from 'url:../../../../../assets/home/nav-history-active.svg'
-import historyIconUrl from 'url:../../../../../assets/home/nav-history.svg'
-import homeActiveIconUrl from 'url:../../../../../assets/home/nav-home-active.svg'
-import homeIconUrl from 'url:../../../../../assets/home/nav-home.svg'
-import swapActiveIconUrl from 'url:../../../../../assets/home/nav-swap-active.svg'
-import swapIconUrl from 'url:../../../../../assets/home/nav-swap.svg'
+import exploreActiveIconUrl from 'url:../../../../../../assets/home/nav-explore-active.svg'
+import exploreIconUrl from 'url:../../../../../../assets/home/nav-explore.svg'
+import historyActiveIconUrl from 'url:../../../../../../assets/home/nav-history-active.svg'
+import historyIconUrl from 'url:../../../../../../assets/home/nav-history.svg'
+import homeActiveIconUrl from 'url:../../../../../../assets/home/nav-home-active.svg'
+import homeIconUrl from 'url:../../../../../../assets/home/nav-home.svg'
+import swapActiveIconUrl from 'url:../../../../../../assets/home/nav-swap-active.svg'
+import swapIconUrl from 'url:../../../../../../assets/home/nav-swap.svg'
 
 export type MainTab = 'home' | 'swap' | 'history' | 'explore'
 
