@@ -1,11 +1,13 @@
 import React, { useState, type ClipboardEvent } from 'react'
 
+import { OnboardingPillButton } from '../../onboarding/components/OnboardingPillButton'
 import {
-  OnboardingPrimaryButton,
-  OnboardingSecondaryButton,
-} from '../../onboarding/components/OnboardingCardButtons'
-import { OnboardingSmallEmblem } from '../../onboarding/components/OnboardingSmallEmblem'
-import { SettingsScreenHeader } from '../settings/SettingsScreenHeader'
+  SETTINGS_FIELD_CLASS,
+  SETTINGS_FIELD_INPUT_CLASS,
+  SettingsFormField,
+} from '../settings/SettingsFormField'
+import { FlowPage } from '../../components/page/FlowPage'
+import { FlowEmptyCard, FlowError, FlowHint } from '../../components/page/flowUi'
 
 export function AddExistingMultisigScreen({
   address,
@@ -33,31 +35,25 @@ export function AddExistingMultisigScreen({
   const canSubmit = looksLikeContract && !busy
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col gap-6">
-      <SettingsScreenHeader title="Add MultiSig" onBack={onBack} />
-
-      <div className="flex w-full shrink-0 flex-col items-center gap-2">
-        <OnboardingSmallEmblem />
-        <div className="flex w-full flex-col gap-2 text-center">
-          <h1 className="text-[22px] font-medium leading-[1.32] tracking-[-0.44px] text-[#fcfcfc]">
-            Add existing MultiSig
-          </h1>
-          <p className="text-[18px] font-normal leading-[1.36] tracking-[-0.36px] text-[#b3b3b3]">
-            Paste the address of a MultiSig wallet you already co-own
-          </p>
-        </div>
-      </div>
-
-      <div className="flex min-h-0 flex-1 flex-col justify-between gap-4 overflow-y-auto">
-        <div className="flex w-full flex-col gap-4">
-          <label className="flex w-full flex-col gap-2">
-            <span className="text-sm font-semibold uppercase tracking-wide text-[#b3b3b3]">
-              Wallet address
-            </span>
+    <FlowPage
+      title="Add Existing Multisig"
+      intro="Paste the address of a Multisig wallet you already co-own"
+      onBack={onBack}
+      footer={
+        <OnboardingPillButton disabled={!canSubmit} onClick={onSubmit}>
+          {busy ? 'Checking…' : 'Continue'}
+        </OnboardingPillButton>
+      }
+    >
+      <div className="flex w-full shrink-0 flex-col gap-4">
+        <SettingsFormField label="Wallet Address" htmlFor="existing-multisig-address">
+          <div className={SETTINGS_FIELD_CLASS}>
             <input
+              id="existing-multisig-address"
               value={address}
               inputMode="text"
               autoCapitalize="characters"
+              autoComplete="off"
               spellCheck={false}
               disabled={busy}
               onChange={(e) => onAddressChange(e.target.value.trim())}
@@ -69,44 +65,35 @@ export function AddExistingMultisigScreen({
                 onAddressChange(text)
               }}
               placeholder="C…"
-              className="h-[52px] w-full rounded-xl border border-[#383838] bg-transparent px-3 font-mono text-sm text-[#fcfcfc] outline-none placeholder:font-sans placeholder:text-base placeholder:text-[#b3b3b3] focus:border-[#f0a300] disabled:opacity-60"
+              className={SETTINGS_FIELD_INPUT_CLASS}
             />
-          </label>
+          </div>
+        </SettingsFormField>
 
-          <label className="flex w-full flex-col gap-2">
-            <span className="text-sm font-semibold uppercase tracking-wide text-[#b3b3b3]">
-              Name (optional)
-            </span>
+        <SettingsFormField label="Wallet Name (Optional)" htmlFor="existing-multisig-label">
+          <div className={SETTINGS_FIELD_CLASS}>
             <input
+              id="existing-multisig-label"
               value={label}
               disabled={busy}
               onChange={(e) => onLabelChange(e.target.value)}
               placeholder="Multisig wallet"
-              className="h-[52px] w-full rounded-xl border border-[#383838] bg-transparent px-3 text-base text-[#fcfcfc] outline-none placeholder:text-[#b3b3b3] focus:border-[#f0a300] disabled:opacity-60"
+              autoComplete="off"
+              className={SETTINGS_FIELD_INPUT_CLASS}
             />
-          </label>
+          </div>
+        </SettingsFormField>
 
-          {showFormatHint ? (
-            <p className="text-sm text-[#b3b3b3]">
-              A MultiSig wallet address starts with C and is 56 characters long.
-            </p>
-          ) : null}
-          {error ? <p className="text-sm text-[#ea471e]">{error}</p> : null}
-
-          <p className="rounded-[14px] bg-[#2a2928] p-3 text-sm leading-[1.34] tracking-[-0.28px] text-[#b3b3b3]">
-            We check that this device is one of the wallet&apos;s signers before adding it. Adding a
-            wallet does not grant you any new permissions.
-          </p>
-        </div>
-
-        {canSubmit ? (
-          <OnboardingPrimaryButton onClick={onSubmit}>Continue</OnboardingPrimaryButton>
-        ) : (
-          <OnboardingSecondaryButton disabled>
-            {busy ? 'Checking…' : 'Continue'}
-          </OnboardingSecondaryButton>
-        )}
+        {showFormatHint ? (
+          <FlowHint>A Multisig wallet address starts with C and is 56 characters long.</FlowHint>
+        ) : null}
+        {error ? <FlowError>{error}</FlowError> : null}
       </div>
-    </div>
+
+      <FlowEmptyCard>
+        We check that this device is one of the wallet&apos;s signers before adding it. Adding a
+        wallet does not grant you any new permissions.
+      </FlowEmptyCard>
+    </FlowPage>
   )
 }

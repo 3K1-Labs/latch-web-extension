@@ -1,5 +1,8 @@
-import lockupUrl from 'url:../../../assets/onboarding/web/latch-onboarding-lockup.svg'
+import { OnboardingCardLogo } from './components/OnboardingCardLogo'
+import { OnboardingPillButton } from './components/OnboardingPillButton'
+import { OnboardingWelcomeIllustration } from './components/OnboardingWelcomeIllustration'
 
+/** Figma `iPhone 16 & 17 Pro Max - 1` (1433:16377) — 420×743 welcome card. */
 export function OnboardingWelcomeCard({
   onCreateWallet,
   onImportWallet,
@@ -8,55 +11,27 @@ export function OnboardingWelcomeCard({
   onImportWallet: () => void
 }) {
   return (
-    <div className="flex h-[500px] w-[420px] flex-col rounded-[24px] bg-[#1c1c1c] p-6 shadow-[-5px_6px_7.7px_rgba(9,9,9,0.3)]">
-      <div className="flex min-h-0 flex-1 flex-col gap-6">
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-[50px]">
-          <img
-            src={lockupUrl}
-            alt="Latch"
-            className="h-[30.51px] w-[163.547px] shrink-0"
-            width={164}
-            height={31}
-            draggable={false}
-          />
+    <div className="relative h-[743px] w-[420px] overflow-clip rounded-[24px] bg-[#020202]">
+      <OnboardingCardLogo />
 
-          <p className="w-[282px] shrink-0 text-center text-[18px] font-normal leading-[1.36] tracking-[-0.36px] text-[#fcfcfc]">
+      <OnboardingWelcomeIllustration className="absolute left-[calc(50%-0.08px)] top-[135px] -translate-x-1/2" />
+
+      {/* 1433:16421 */}
+      <div className="absolute left-1/2 top-[464px] flex w-[372px] -translate-x-1/2 flex-col gap-12">
+        <div className="flex w-full flex-col items-center gap-3 text-center">
+          <h1 className="w-[284px] text-[24px] font-semibold leading-[29px] text-white">
+            Create An Account
+          </h1>
+          <p className="w-[298px] text-[18px] font-normal leading-[22px] text-[#706f6f]">
             To get started, create a new wallet or import an existing one.
           </p>
         </div>
 
-        <div className="flex w-full shrink-0 flex-col gap-2">
-          <button
-            type="button"
-            onClick={onCreateWallet}
-            className="relative flex h-[50px] w-full items-center justify-center overflow-hidden rounded-[32px] border border-[#f0a300] px-5 py-3 text-[18px] font-semibold leading-[1.31] tracking-[-0.18px] text-[#121212] shadow-[0px_12px_13.1px_-8px_rgba(246,139,7,0.1)]"
-          >
-            <span
-              aria-hidden
-              className="pointer-events-none absolute inset-0 rounded-[32px] bg-[#ffad00]"
-            />
-            <span className="relative whitespace-nowrap">Create a New Wallet</span>
-            <span
-              aria-hidden
-              className="pointer-events-none absolute inset-0 rounded-[32px] shadow-[inset_0px_2px_4px_0px_rgba(255,255,255,0.26)]"
-            />
-          </button>
-
-          <button
-            type="button"
-            onClick={onImportWallet}
-            className="relative flex h-[50px] w-full items-center justify-center overflow-hidden rounded-[32px] border border-[#2b2a29] px-5 py-3 text-[18px] font-semibold leading-[1.31] tracking-[-0.18px] text-[#fffffb] shadow-[0px_12px_13.1px_-8px_rgba(56,56,56,0.1)]"
-          >
-            <span
-              aria-hidden
-              className="pointer-events-none absolute inset-0 rounded-[32px] bg-[#383838]"
-            />
-            <span className="relative whitespace-nowrap">I Have a Wallet</span>
-            <span
-              aria-hidden
-              className="pointer-events-none absolute inset-0 rounded-[32px] shadow-[inset_0px_2px_4px_0px_rgba(255,255,255,0.26)]"
-            />
-          </button>
+        <div className="flex w-full flex-col gap-[10px]">
+          <OnboardingPillButton onClick={onCreateWallet}>Create Wallet</OnboardingPillButton>
+          <OnboardingPillButton variant="text" onClick={onImportWallet}>
+            I Already have a Wallet
+          </OnboardingPillButton>
         </div>
       </div>
     </div>

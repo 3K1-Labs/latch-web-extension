@@ -1,4 +1,4 @@
-@import "./fonts.css";
+@import './fonts.css';
 
 @tailwind base;
 @tailwind components;
@@ -53,7 +53,7 @@ body {
 body {
   margin: 0;
   font-family:
-    "SF Pro Rounded",
+    'SF Pro Display',
     -apple-system,
     BlinkMacSystemFont,
     system-ui,
@@ -93,6 +93,187 @@ body,
   stroke-dasharray: 0 var(--latch-loading-ring-c);
   stroke-dashoffset: 0;
   animation: latch-loading-ring 2s linear infinite;
+}
+
+/* Loading screen (Figma 1775:27674). Light travels outward: the coin flares, the inner ring
+ * grows out from behind it, then the outer ring, then a ripple leaves the edge; the rings then
+ * dissolve inner-first and the loop restarts. Kept here rather than in tailwind.config.ts so it
+ * hot-reloads: a running `pnpm dev` never re-reads the Tailwind config. */
+@keyframes latch-loader-core {
+  0%,
+  100% {
+    transform: scale(0.94);
+    box-shadow: 0 0 0 0 rgb(255 197 8 / 0);
+    filter: brightness(0.9);
+  }
+
+  16% {
+    transform: scale(1.06);
+    box-shadow: 0 0 32px 6px rgb(255 197 8 / 0.6);
+    filter: brightness(1.12);
+  }
+
+  36%,
+  70% {
+    transform: scale(1);
+    box-shadow: 0 0 16px 0 rgb(255 197 8 / 0.25);
+    filter: brightness(1);
+  }
+}
+
+@keyframes latch-loader-logo {
+  0%,
+  100% {
+    transform: scale(-1, 1);
+  }
+
+  16% {
+    transform: scale(-1.12, 1.12);
+  }
+
+  36% {
+    transform: scale(-1, 1);
+  }
+}
+
+@keyframes latch-loader-ring-inner {
+  0%,
+  10% {
+    transform: scale(0.74);
+    opacity: 0;
+  }
+
+  30% {
+    transform: scale(1.05);
+    opacity: 1;
+  }
+
+  40%,
+  68% {
+    transform: scale(1);
+    opacity: 1;
+  }
+
+  88%,
+  100% {
+    transform: scale(1.1);
+    opacity: 0;
+  }
+}
+
+@keyframes latch-loader-ring-outer {
+  0%,
+  22% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+
+  42% {
+    transform: scale(1.05);
+    opacity: 1;
+  }
+
+  52%,
+  76% {
+    transform: scale(1);
+    opacity: 1;
+  }
+
+  100% {
+    transform: scale(1.2);
+    opacity: 0;
+  }
+}
+
+@keyframes latch-loader-ripple {
+  0%,
+  36% {
+    transform: scale(0.9);
+    opacity: 0;
+  }
+
+  46% {
+    opacity: 0.7;
+  }
+
+  86%,
+  100% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+}
+
+@keyframes latch-loader-fade {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes latch-overlay-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.latch-loader-core,
+.latch-loader-logo,
+.latch-loader-ring-inner,
+.latch-loader-ring-outer,
+.latch-loader-ripple {
+  animation-duration: 2.2s;
+  animation-timing-function: cubic-bezier(0.33, 0, 0.2, 1);
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+
+.latch-loader-core {
+  animation-name: latch-loader-core;
+}
+
+.latch-loader-logo {
+  transform: scale(-1, 1);
+  animation-name: latch-loader-logo;
+}
+
+.latch-loader-ring-inner {
+  animation-name: latch-loader-ring-inner;
+}
+
+.latch-loader-ring-outer {
+  animation-name: latch-loader-ring-outer;
+}
+
+.latch-loader-ripple {
+  opacity: 0;
+  animation-name: latch-loader-ripple;
+}
+
+.latch-overlay-in {
+  animation: latch-overlay-in 160ms ease-out;
+}
+
+/* No scaling or ripple: the rings only dim and brighten, inner first. */
+@media (prefers-reduced-motion: reduce) {
+  .latch-loader-core,
+  .latch-loader-logo,
+  .latch-loader-ripple,
+  .latch-overlay-in {
+    animation: none;
+  }
+
+  .latch-loader-ring-inner,
+  .latch-loader-ring-outer {
+    animation: latch-loader-fade 2.2s ease-in-out infinite;
+  }
+
+  .latch-loader-ring-outer {
+    animation-delay: 0.3s;
+  }
 }
 
 @keyframes latch-nav-icon-wobble {

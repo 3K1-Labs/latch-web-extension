@@ -6,43 +6,94 @@ import type { SwapDraft, SwapQuoteVm, SwapTokenVm } from '../swap/swapVm'
 import {
   formatCompactAmount,
   parseBalanceAmount,
+  truncateAddress,
   pickDefaultReceiveTokenId,
   swapQuotePayloadToVm,
   toPositiveNumberOrNull,
 } from '../swap/swapVm'
-import { SwapDetails } from '../swap/components/SwapDetails'
-import { TokenPickerModal } from '../swap/components/TokenPickerModal'
 import { cancelBackgroundRequest, friendlyError, sendToBackground } from '../lib/backgroundClient'
 import { createRequestId, shouldApplyBackgroundResult } from '../lib/requestSession'
-import { SwapCardsStack } from './swap/components/SwapCardsStack'
-import { SwapEnterAmountButton } from './swap/components/SwapEnterAmountButton'
-import { SwapScreenHeader } from './swap/components/SwapScreenHeader'
-import { MAIN_BOTTOM_NAV_CLEARANCE_PX } from './home/components/MainBottomNav'
+import { HistoryHeader } from './history/HistoryHeader'
+import { SwapAmountCard, swapAmountTextClass } from './swap/components/SwapAmountCard'
+import { SwapPrimaryButton, SwapSummary } from './swap/components/SwapSummary'
+import { SwapSwitchButton } from './swap/components/SwapSwitchButton'
+import { SwapTokenDropdown } from './swap/components/SwapTokenDropdown'
+import { SwapUsdToggle } from './swap/components/SwapUsdToggle'
 
 const QUOTE_DEBOUNCE_MS = 400
 
+/** "$0" when empty, "<$0.01" for dust, "$200" / "$19.98" otherwise; "$--" with no price. */
+function formatUsd(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return '$--'
+  if (value === 0) return '$0'
+  if (value < 0.01) return '<$0.01'
+  return `$${value.toLocaleString('en-US', { maximumFractionDigits: 2 })}`
+}
+
+/** "19.980000" -> "19.98"; leaves "1.20K" style values alone. */
+function trimZeros(text: string): string {
+  return /^\d+\.\d+$/.test(text) ? text.replace(/\.?0+$/, '') : text
+}
+
+/** USD -> token amount string, trimmed to the token's precision (max 7, Stellar's limit). */
+function usdToTokenAmount(usdText: string, priceUsd: number, decimals: number): string {
+  const usd = toPositiveNumberOrNull(usdText)
+  if (usd === null || !(priceUsd > 0)) return ''
+  return (usd / priceUsd)
+    .toFixed(Math.min(Math.max(decimals, 0), 7))
+    .replace(/(\.\d*?[1-9])0+$/, '$1')
+    .replace(/\.0+$/, '')
+}
+
+/**
+ * Swap screen (Figma 895:22985 empty, 895:24618 with a quote). Confirm Swap signs from here: the
+ * parent runs the reviewed-prepare state machine (`useSwapConfirmQuote`) on the quote this screen
+ * reports through `onQuoteChange`, and shows that quote back via `quote`.
+ */
 export function SwapScreen({
-  surface,
   accountId,
-  walletLabel,
+  accountAddress,
   initialState,
   onBack,
-  onContinue,
   payTokenCatalog,
   receiveTokenCatalog,
   preferredReceiveTokenIds,
   tokenPriceUsdBySymbol,
+  quote,
+  onQuoteChange,
+  feeLoading = false,
+  confirmBlocked = false,
+  setupRequired = false,
+  busy = false,
+  statusMessage = null,
+  errorMessage = null,
+  onConfirm,
+  onRunSetup,
 }: {
   surface: 'popup' | 'sidepanel'
   accountId: string
-  walletLabel: string
+  accountAddress?: string
   initialState?: SwapDraft
   onBack: () => void
-  onContinue: (quote: SwapQuoteVm, draft: SwapDraft) => void
   payTokenCatalog: SwapTokenVm[]
   receiveTokenCatalog: SwapTokenVm[]
   preferredReceiveTokenIds?: string[]
   tokenPriceUsdBySymbol?: Record<string, number>
+  /** The quote Confirm would sign (fee line filled in once the build is prepared). */
+  quote: SwapQuoteVm | null
+  /** Reports the loaded quote for the amount on screen, or null while there is none. */
+  onQuoteChange: (quote: SwapQuoteVm | null, draft: SwapDraft) => void
+  feeLoading?: boolean
+  confirmBlocked?: boolean
+  /** The build needs one-time swap-rule setup: Confirm runs it (from the click) first. */
+  setupRequired?: boolean
+  busy?: boolean
+  /** Neutral notice from the confirm flow (e.g. the fee changed, review again). */
+  statusMessage?: string | null
+  /** Fee prepare / setup error: Confirm stays blocked while it shows. */
+  errorMessage?: string | null
+  onConfirm: () => void
+  onRunSetup: () => void
 }) {
   const defaultPayId = payTokenCatalog[0]?.id ?? ''
   const defaultReceiveId = pickDefaultReceiveTokenId(
@@ -56,10 +107,11 @@ export function SwapScreen({
     initialState?.receiveTokenId ?? defaultReceiveId
   )
   const [payAmount, setPayAmount] = useState(initialState?.payAmount ?? '')
-  const [useExchangeBalance, setUseExchangeBalance] = useState(
-    initialState?.useExchangeBalance ?? false
-  )
-  const [pickerTarget, setPickerTarget] = useState<'pay' | 'receive' | null>(null)
+  // Not shown in the redesign; kept so the draft round-trips unchanged.
+  const useExchangeBalance = initialState?.useExchangeBalance ?? false
+  /** Pay input in USD (converted to the token amount the quote uses) instead of token units. */
+  const [usdMode, setUsdMode] = useState(false)
+  const [usdInput, setUsdInput] = useState('')
   const [quoteLoading, setQuoteLoading] = useState(false)
   const [quoteError, setQuoteError] = useState<string | null>(null)
   const [previewQuote, setPreviewQuote] = useState<SwapQuoteVm | null>(null)
@@ -80,7 +132,7 @@ export function SwapScreen({
   const payBalance = payToken ? parseBalanceAmount(payToken.balance) : 0
   const receiveBalance = receiveToken ? parseBalanceAmount(receiveToken.balance) : 0
   const insufficientBalance = payN !== null && payN > payBalance
-  const canApprove =
+  const hasQuote =
     payN !== null && payN > 0 && !insufficientBalance && previewQuote !== null && !quoteLoading
 
   const draft: SwapDraft = useMemo(
@@ -89,9 +141,9 @@ export function SwapScreen({
       receiveTokenId: receiveToken?.id ?? receiveTokenId,
       payAmount,
       useExchangeBalance,
-      approved: canApprove,
+      approved: hasQuote,
     }),
-    [canApprove, payAmount, payToken, payTokenId, receiveToken, receiveTokenId, useExchangeBalance]
+    [hasQuote, payAmount, payToken, payTokenId, receiveToken, receiveTokenId, useExchangeBalance]
   )
 
   const quoteRequestKey = useMemo(() => {
@@ -177,41 +229,74 @@ export function SwapScreen({
     }
   }, [accountId, payAmount, payToken, quoteRequestKey, receiveToken, tokenPriceUsdBySymbol])
 
+  // Hand the loaded quote (or its absence) to the confirm state machine with the matching draft.
+  useEffect(() => {
+    onQuoteChange(hasQuote ? previewQuote : null, draft)
+  }, [hasQuote, previewQuote, draft, onQuoteChange])
+
   const payUsdPrice = payToken ? tokenPriceUsdBySymbol?.[payToken.symbol.toUpperCase()] : undefined
-  const payUsdApprox =
-    payN === null || payUsdPrice == null ? '≈--' : `≈$${(payN * payUsdPrice).toFixed(5)}`
+  const receiveUsdPrice = receiveToken
+    ? tokenPriceUsdBySymbol?.[receiveToken.symbol.toUpperCase()]
+    : undefined
+  const canUseUsd = payUsdPrice != null && payUsdPrice > 0
+
+  // In USD mode the token amount follows the USD input and the current price.
+  useEffect(() => {
+    if (!usdMode || !payToken || !canUseUsd) return
+    setPayAmount(usdToTokenAmount(usdInput, payUsdPrice!, payToken.decimals))
+  }, [usdMode, usdInput, payUsdPrice, canUseUsd, payToken])
+
+  const payUsdValue = payN === null ? 0 : payUsdPrice == null ? null : payN * payUsdPrice
+  const shownQuote = hasQuote ? quote : null
+  const receiveAmount = shownQuote?.receiveAmount ?? null
+  const receiveUsdValue =
+    receiveAmount === null ? 0 : receiveUsdPrice == null ? null : receiveAmount * receiveUsdPrice
   const receiveDisplayAmount = quoteLoading
     ? '…'
-    : previewQuote === null
-      ? '--'
-      : formatCompactAmount(previewQuote.receiveAmount, 6)
-  const receiveUsdApprox = previewQuote?.receiveUsdApprox ?? '≈--'
+    : receiveAmount === null
+      ? '0'
+      : trimZeros(formatCompactAmount(receiveAmount, 6))
 
   const handleSwapTokens = () => {
     setPayTokenId(receiveTokenId)
     setReceiveTokenId(payTokenId)
   }
 
-  const handleSelectToken = (tokenId: string) => {
-    if (pickerTarget === 'pay') {
-      if (tokenId === receiveTokenId) {
-        handleSwapTokens()
-      } else {
-        setPayTokenId(tokenId)
-      }
-    } else if (pickerTarget === 'receive') {
-      if (tokenId === payTokenId) {
-        handleSwapTokens()
-      } else {
-        setReceiveTokenId(tokenId)
-      }
-    }
+  const handleSelectPay = (tokenId: string) => {
+    if (tokenId === payTokenId) return
+    if (tokenId === receiveTokenId) handleSwapTokens()
+    else setPayTokenId(tokenId)
   }
 
-  const pickerTokens = pickerTarget === 'pay' ? payTokenCatalog : receiveTokenCatalog
+  const handleSelectReceive = (tokenId: string) => {
+    if (tokenId === receiveTokenId) return
+    if (tokenId === payTokenId) handleSwapTokens()
+    else setReceiveTokenId(tokenId)
+  }
 
-  const ctaLabel = canApprove ? 'Approve Swap' : 'Enter Amount'
-  const ctaDisabled = payN === null || payN <= 0 || insufficientBalance || quoteLoading
+  const toggleUsdMode = () => {
+    if (usdMode) {
+      setUsdMode(false)
+      return
+    }
+    if (!canUseUsd) return
+    setUsdInput(payN === null ? '' : (payN * payUsdPrice!).toFixed(2).replace(/\.00$/, ''))
+    setUsdMode(true)
+  }
+
+  const useMaxBalance = () => {
+    if (!payToken) return
+    setUsdMode(false)
+    setPayAmount(payToken.balance)
+  }
+
+  const showConfirm = payN !== null && payN > 0
+  const confirmEnabled =
+    shownQuote !== null && !busy && (setupRequired ? !feeLoading : !confirmBlocked)
+  const address = accountAddress?.trim() ?? ''
+  const shortAddress = address ? truncateAddress(address, 6, 6) : '—'
+  const networkFeeText =
+    feeLoading || !shownQuote ? '…' : shownQuote.networkFeeLine.replace(/^~\s*/, '')
 
   if (!payToken || !receiveToken) {
     return (
@@ -225,78 +310,114 @@ export function SwapScreen({
   }
 
   return (
-    <>
-      <div
-        className={[
-          'flex min-h-0 flex-1 flex-col overflow-y-auto',
-          surface === 'sidepanel' ? 'pt-2' : 'pt-3',
-        ].join(' ')}
-        style={{ paddingBottom: MAIN_BOTTOM_NAV_CLEARANCE_PX }}
-      >
-        <SwapScreenHeader onBack={onBack} />
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <HistoryHeader title="Swap Tokens" onBack={onBack} />
 
-        <div className="mt-4 flex flex-col gap-5">
-          <div className="flex flex-col gap-8">
-            <SwapCardsStack
-              payToken={payToken}
-              receiveToken={receiveToken}
-              payBalance={payBalance}
-              receiveBalance={receiveBalance}
-              walletLabel={walletLabel}
-              useExchangeBalance={useExchangeBalance}
-              onExchangeBalanceChange={setUseExchangeBalance}
-              onSwapDirection={handleSwapTokens}
-              onPayTokenSelect={() => setPickerTarget('pay')}
-              onReceiveTokenSelect={() => setPickerTarget('receive')}
-              onAddFundsClick={() => {}}
-              onMaxClick={() => setPayAmount(payToken.balance)}
-              payUsdApprox={payUsdApprox}
-              receiveUsdApprox={receiveUsdApprox}
-              receiveMuted={!canApprove && !quoteLoading}
-              receiveDisplayAmount={receiveDisplayAmount}
-              payAmountInput={
-                <input
-                  inputMode="decimal"
-                  value={payAmount}
-                  onChange={(e) => setPayAmount(e.target.value)}
-                  placeholder="0.00"
-                  className="box-border w-full min-w-0 bg-transparent text-right text-xl font-semibold tracking-[-0.4px] text-white outline-none placeholder:text-white"
-                />
+      {/* Figma: header ends at 88, You Pay at 146, You Receive 11px below; switch straddles the gap. */}
+      <div className="relative mt-[58px] flex w-full shrink-0 flex-col gap-[11px]">
+        <SwapAmountCard
+          label="You Pay"
+          amount={
+            <input
+              inputMode="decimal"
+              value={usdMode ? usdInput : payAmount}
+              onChange={(e) =>
+                usdMode ? setUsdInput(e.target.value) : setPayAmount(e.target.value)
               }
+              placeholder={usdMode ? '$0' : '0'}
+              aria-label={usdMode ? 'Amount to pay in USD' : 'Amount to pay'}
+              className={swapAmountTextClass}
             />
-
-            {insufficientBalance ? (
-              <p className="text-center text-xs text-red-400">Insufficient balance</p>
-            ) : null}
-            {quoteError ? <p className="text-center text-xs text-red-400">{quoteError}</p> : null}
-
-            <SwapEnterAmountButton
-              label={ctaLabel}
-              disabled={ctaDisabled}
-              onClick={() => {
-                if (!canApprove || !previewQuote) return
-                onContinue(previewQuote, { ...draft, approved: true })
-              }}
+          }
+          tokenControl={
+            <SwapTokenDropdown
+              label="You pay"
+              token={payToken}
+              tokens={payTokenCatalog}
+              onSelect={handleSelectPay}
             />
-          </div>
+          }
+          usdValue={
+            usdMode ? `${payAmount.trim() || '0'} ${payToken.symbol}` : formatUsd(payUsdValue)
+          }
+          usdAccessory={
+            <SwapUsdToggle usdMode={usdMode} disabled={!canUseUsd} onToggle={toggleUsdMode} />
+          }
+          balance={
+            <button
+              type="button"
+              onClick={useMaxBalance}
+              disabled={payBalance <= 0}
+              aria-label={`Balance ${payToken.balance} ${payToken.symbol}, use max`}
+            >
+              Balance: {formatCompactAmount(payBalance, 2)} {payToken.symbol}
+            </button>
+          }
+        />
 
-          {previewQuote ? <SwapDetails quote={previewQuote} /> : null}
-        </div>
+        <SwapSwitchButton
+          onClick={handleSwapTokens}
+          className="absolute left-[calc(50%-1px)] top-[125px] z-10 -translate-x-1/2"
+        />
+
+        <SwapAmountCard
+          label="You Receive"
+          amount={
+            <span
+              className={[swapAmountTextClass, quoteLoading ? 'text-[#706f6f]' : ''].join(' ')}
+              aria-live="polite"
+            >
+              {receiveDisplayAmount}
+            </span>
+          }
+          tokenControl={
+            <SwapTokenDropdown
+              label="You receive"
+              token={receiveToken}
+              tokens={receiveTokenCatalog}
+              onSelect={handleSelectReceive}
+            />
+          }
+          usdValue={formatUsd(receiveUsdValue)}
+          balance={
+            <>
+              Balance: {formatCompactAmount(receiveBalance, 2)} {receiveToken.symbol}
+            </>
+          }
+        />
       </div>
 
-      <TokenPickerModal
-        isOpen={pickerTarget !== null}
-        onClose={() => setPickerTarget(null)}
-        tokens={pickerTokens}
-        selectedTokenId={pickerTarget === 'pay' ? payTokenId : receiveTokenId}
-        onSelect={handleSelectToken}
-      />
-    </>
-  )
-}
+      {shownQuote ? (
+        <div className="mt-10">
+          <SwapSummary
+            gasAccount={shortAddress}
+            networkFee={networkFeeText}
+            provider={shownQuote.provider}
+            receiveAddress={shortAddress}
+          />
+        </div>
+      ) : null}
 
-export function swapWalletLabel(smartAccountAddress: string | undefined): string {
-  if (!smartAccountAddress?.trim()) return 'My Wallet'
-  const tail = smartAccountAddress.trim().slice(-4)
-  return `My Wallet...${tail}`
+      {insufficientBalance ? (
+        <p className="mt-4 text-center text-xs text-red-400">Insufficient balance</p>
+      ) : null}
+      {quoteError ? <p className="mt-4 text-center text-xs text-red-400">{quoteError}</p> : null}
+      {errorMessage && shownQuote ? (
+        <p className="mt-4 text-center text-xs text-red-400">{errorMessage}</p>
+      ) : null}
+      {statusMessage && shownQuote && !errorMessage ? (
+        <p className="mt-4 text-center text-xs text-[#a09f9f]">{statusMessage}</p>
+      ) : null}
+
+      {showConfirm ? (
+        <div className="mt-[42px]">
+          <SwapPrimaryButton
+            label="Confirm Swap"
+            disabled={!confirmEnabled}
+            onClick={() => (setupRequired ? onRunSetup() : onConfirm())}
+          />
+        </div>
+      ) : null}
+    </div>
+  )
 }

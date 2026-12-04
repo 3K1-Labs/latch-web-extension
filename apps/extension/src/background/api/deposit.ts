@@ -1,13 +1,12 @@
-import type { DepositIntent, DepositOnRampCrypto, DepositStatus } from '@latch/types'
+import type { DepositIntent, DepositStatus } from '@latch/types'
 
 import { v1FetchForWallet } from './v1Client'
 import { withActiveNetwork } from './withActiveNetwork'
 
-export type DepositOnRampProvider = 'moonpay' | 'transak'
+export type DepositOnRampProvider = 'moonpay'
 
 export type CreateDepositIntentOptions = {
   provider?: DepositOnRampProvider
-  cryptoCurrency?: DepositOnRampCrypto
 }
 
 /**
@@ -27,9 +26,6 @@ export async function createDepositIntent(
   }
   if (options?.provider) {
     body.provider = options.provider
-  }
-  if (options?.cryptoCurrency) {
-    body.crypto_currency = options.cryptoCurrency
   }
   const payload = await withActiveNetwork(body)
   return await v1FetchForWallet<DepositIntent>(wallet, '/v1/accounts/deposit-intent', {

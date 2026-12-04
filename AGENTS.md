@@ -37,6 +37,9 @@ packages/
 - **Do not ship flows that work in one surface but not the other** unless you document an explicit, product-approved exception in this file. Onboarding, passkey create/login, settings, and signing flows must behave the same in popup and side panel.
 - Avoid long `await` chains between a **user click** and **`navigator.credentials`** (WebAuthn): transient user activation is easier to lose in the side panel than in the popup; keep pre-credential work minimal.
 - **Do not swap the whole route for a generic loading screen** between the click and WebAuthn: unmounting the control that received the gesture can prevent the passkey UI from appearing (especially in the side panel). Keep passkey-related screens mounted and use inline disabled/busy state instead (see `routeKeepsUiMountedForWebauthn` in [`routing/routes.ts`](apps/extension/src/ui/routing/routes.ts)).
+- **Send / swap sign the build the user reviewed — and the background holds it.** `BUILD_SEND_TX` / `PREPARE_SWAP_TX` save each build in `chrome.storage.session` (never `local`), keyed by a hash of the request that made it ([`reviewedBuildStore.ts`](apps/extension/src/background/confirm/reviewedBuildStore.ts)). Confirm sends only the draft/quote plus `reviewed: true`; `EXECUTE_SEND_SUBMIT` / `EXECUTE_SWAP_CONFIRM` take the matching build, once, while it is still valid (8 minutes) and priced as shown. Missing, expired, or re-priced → `network_fee_changed`, nothing signed, and the pending outcome settles as `review_again` so a dead popup reopens on the summary/confirm screen. The popup never supplies tx bytes to the signer. First-time rule setup runs before Confirm enables (`RUN_SEND_RULES_SETUP` / `RUN_SWAP_RULES_SETUP`), only when a build reports missing rules.
+- **Swap has no separate approve screen.** Confirm Swap signs from the `swap` route: `SwapScreen` reports the quote for the amount on screen (`onQuoteChange`), and `useSwapConfirmQuote` prepares that quote and holds the reviewed build. Swap-rule setup never starts on its own while the user types: when the build needs it, the Confirm click runs `RUN_SWAP_RULES_SETUP` (`runRequiredSetup`), the swap is prepared again, and the user confirms the shown fee with a second click. `swapConfirm` only shows success / failure; `review_again` returns to `swap`. `ConfirmSwapScreen` is archived (on disk, unrouted).
+- **Receive is one screen, no token picker.** Every token lands at the smart account's `C…` address, so the `receive` route renders `ReceiveScreen` (QR + Share/Copy) directly. The old select-token → per-token QR flow is archived under `ui/screens/receive/archived/` (on disk, unrouted).
 - **WebAuthn / passkey-bridge (popup + side panel)**: Chrome does not reliably complete `navigator.credentials` in the side panel, and the toolbar **action popup** is destroyed when a ceremony window takes focus. Latch **prefetches** `/begin` on Create / Passkey-login screens, then always runs registration/authentication in a small **`tabs/passkey-bridge`** window via [`runWebauthnCredential`](apps/extension/src/ui/webauthn/runWebauthnCredential.ts) → background **`RUN_PASSKEY_BRIDGE`**. Confirm flows (swap/send/dapp/multisig approve) run as background jobs (`EXECUTE_*` / `SIGN_PASSKEY_BUILT_TX`) so setup loops survive popup death; outcomes restore via `latch.pendingWalletOutcome` + `chrome.action.openPopup()` (only when no toolbar popup is open). **Never open a separate window or tab to show a result** — if `openPopup` is refused, the outcome waits in session storage and the next popup open lands on it. The bridge window is ceremony-only and the background closes it when the ceremony settles. Loading / success / failure / Back Home stay in the normal wallet UI — never the bridge. Onboarding full-tab may still use in-page WebAuthn. Both surfaces use the same backend finish calls.
 
 ## Tech Stack
@@ -182,7 +185,7 @@ dApp `signTransaction` / sign-request review uses **wallet-side XDR decode** for
 
 - Deployed multisig wallets are **`StoredAccount`** entries with **`mode: 'multisig'`**. They reuse **`GET_SMART_ACCOUNT_BALANCES`**, history, and account switching like passkey wallets.
 - **Session fields on `StoredAccount`**: `multisigMemberId`, `multisigBackendAccountId`, `multisigThreshold` (required for approve/execute). Optional cosign fields (`cosignWckRefId`, etc.) may exist on disk but are **not used** by the live path.
-- **Routes** (popup + side panel): `createMultisig`, `addMultisigOwners`, `multisigThreshold`, `multisigReviewDeploy`, `multisigSuccess`, `addExistingMultisig`, `joinMultisig`, `multisigWallets`, `multisigProposals`, `multisigProposalDetail`.
+- **Routes** (popup + side panel): `createMultisig`, `addMultisigOwners`, `multisigThreshold`, `multisigReviewDeploy`, `multisigSuccess`, `multisigDeployFailure`, `addExistingMultisig`, `joinMultisig`, `multisigWallets`, `multisigProposals`, `multisigProposalDetail`.
 - **Add existing wallet**: Settings → View Accounts → Add → **Add existing MultiSig** routes to `addExistingMultisig`. **`MULTISIG_ADD_EXISTING_ACCOUNT`** proves membership in the background (backend member row matching a local signer, else a read-only on-chain read of the Default context rule in [`onchainSigners.ts`](apps/extension/src/background/multisig/onchainSigners.ts)) and **fails closed** for non-signers. UI never touches RPC.
 - **Create flow**: `MULTISIG_CREATE_DRAFT` → co-owners (**Add my passkey**, paste `G…`, or invite link `?multisigJoin=` / legacy `?cosignJoin=`) → threshold → predict → **`POST /api/multisig/drafts/{id}/deploy`** → local account + `MULTISIG_LIST_ACCOUNTS` sync.
 - **Join flow**: deep link or Settings → Multisig Wallets; [`MultisigJoinFlow`](apps/extension/src/ui/multisig/MultisigJoinFlow.tsx) uses **`MULTISIG_JOIN_*`**, then pending invite + sync so members get `smartAccountAddress` + `multisigMemberId`.
@@ -206,13 +209,15 @@ Guidelines:
 - Global Tailwind entry CSS at `apps/extension/src/style.css` (imported from `apps/extension/src/ui/LatchRoot.tsx`, shared by popup and side panel entrypoints)
 - Ensure Tailwind `content` includes `./src/**/*.{ts,tsx}` so unused classes purge correctly.
 
-### Font: SF Pro Rounded
+### Fonts: SF Pro Display + Subjectivity
 
-We bundle **SF Pro Rounded** so typography is consistent on all platforms (not only macOS/iOS).
+The redesign uses **SF Pro Display** for UI text and **Subjectivity Bold** for the home balance figure (`font-subjectivity`).
 
-- Font files: `apps/extension/assets/fonts/` (weights 400, 500, 600, 700, 800, 900 — no italics)
+- Tailwind default sans stack (`fontFamily.sans` in `apps/extension/tailwind.config.ts`) starts with `"SF Pro Display"`, then `-apple-system` (SF Pro on macOS/iOS). SF Pro Display files are not bundled yet.
+- Subjectivity (OFL): `apps/extension/assets/fonts/Subjectivity/`; only `Subjectivity-Bold.woff2` is loaded.
+- Legacy **SF Pro Rounded** files stay in `apps/extension/assets/fonts/` (weights 400–900) and their `@font-face` rules remain, but nothing uses them by default.
 - `@font-face` declarations: `apps/extension/src/fonts.css` (imported from `apps/extension/src/style.css`)
-- Tailwind default sans stack: `fontFamily.sans` in `apps/extension/tailwind.config.ts`
+- Tailwind reads its config once when `pnpm dev` starts: restart dev after editing `tailwind.config.ts`, or new theme utilities (e.g. a font family) are silently missing from the build.
 - Use existing Tailwind weight utilities (`font-medium`, `font-semibold`, `font-bold`, `font-extrabold`, etc.); keep `font-mono` for addresses/keys
 - SF Pro is Apple-licensed; shipping these files is an explicit product choice
 
@@ -244,12 +249,13 @@ Prefer shipping reusable SVG/PNG assets under `apps/extension/assets/` and refer
 
 Avoid inlining large SVG blobs in TSX; prefer `<img src=\"../../assets/...\">` to keep code/token usage small and consistent across repos.
 
-### Main bottom navigation (`MainBottomNav`)
+### Loading screen (`LoadingScreen`)
 
-- Mounted from `LatchRoot` on main tab routes (**home**, **swap**, **history**, **explore**) unless a screen explicitly opts out.
-- **Background must be solid and opaque** — Figma `card-bg-2` / `#222121`. Use `bg-[#222121]` (or `bg-[rgb(var(--latch-surface-2))]`). **Never** ship a transparent, translucent, or inherited-background nav bar; content scrolling behind the nav must not show through.
-- Tab screens that show the nav need `pb-[74px]` on their scroll root so content clears the 74px bar.
-- Preserve per-tab active styling (primary label + active icon variant where assets exist).
+Blocking loads use [`LoadingScreen`](apps/extension/src/ui/components/LoadingScreen.tsx) (Figma 1775:27674): the animated `LatchLoader` over a dimmed, blurred `#020202` backdrop. Its keyframes are the `.latch-loader-*` rules in `src/style.css` (hot-reloads; the Tailwind config does not). Use `placement="contained"` only inside a positioned card or the `LatchRoot` overlay slots. The old ring loader (`LatchLoadingMark`, `LatchLoadingOverlay`, `FullScreenLoaderOverlay`) is archived under `ui/components/archived/` (on disk, unmounted); its `.latch-loading-ring` style remains in `src/style.css`.
+
+### Main bottom navigation (`MainBottomNav`) — archived
+
+The redesigned screens have no bottom nav. `MainBottomNav` is archived at `apps/extension/src/ui/screens/home/components/archived/MainBottomNav.tsx` (on disk, unmounted); its `.latch-nav-*` styles remain in `src/style.css`. Swap, History and Explore are reached from Home. Do not remount it unless a design brings it back.
 
 ### Popup polish checklist
 

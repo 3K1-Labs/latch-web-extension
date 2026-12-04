@@ -73,6 +73,7 @@ export function MultisigCreateWizard({
   const [ownerAddError, setOwnerAddError] = useState<string | null>(null)
   const [ownerAddBusy, setOwnerAddBusy] = useState(false)
   const [ownersRefreshBusy, setOwnersRefreshBusy] = useState(false)
+  const [createDraftBusy, setCreateDraftBusy] = useState(false)
   const [createDraftError, setCreateDraftError] = useState<string | null>(null)
   const [predicted, setPredicted] = useState<MultisigPredictResponse | null>(null)
   const [predictLoading, setPredictLoading] = useState(false)
@@ -242,6 +243,7 @@ export function MultisigCreateWizard({
 
   async function handleCreateMultisigContinue(walletName: string, purpose: string) {
     setCreateDraftError(null)
+    setCreateDraftBusy(true)
     try {
       const data = await apiCreateMultisigDraft()
       const draftId = extractDraftId(data)
@@ -262,6 +264,8 @@ export function MultisigCreateWizard({
       onSetRoute('addMultisigOwners')
     } catch (e) {
       setCreateDraftError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setCreateDraftBusy(false)
     }
   }
 
@@ -336,6 +340,7 @@ export function MultisigCreateWizard({
     return (
       <CreateMultisigScreen
         error={createDraftError}
+        busy={createDraftBusy}
         onBack={() => onSetRoute('home')}
         onContinue={(walletName, purpose) => void handleCreateMultisigContinue(walletName, purpose)}
       />
@@ -443,9 +448,10 @@ export function MultisigCreateWizard({
   if (route === 'multisigDeployFailure' && wizard) {
     return (
       <MultisigDeployFailureScreen
-        onTryAgain={() => {
-          onSetRoute('multisigReviewDeploy')
-        }}
+        walletName={wizard.walletName}
+        errorDetail={deployError}
+        onTryAgain={() => onSetRoute('multisigReviewDeploy')}
+        onClose={() => onSetRoute('home')}
       />
     )
   }

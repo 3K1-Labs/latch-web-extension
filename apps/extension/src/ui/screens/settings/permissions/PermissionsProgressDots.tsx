@@ -1,19 +1,16 @@
-import React from 'react'
-
-import dotUrl from 'url:../../../../../assets/permissions/progress-dot.svg'
-
+/** Step marker in the session key header. */
 export function PermissionsProgressDots({ activeCount }: { activeCount: 1 | 2 | 3 }) {
   return (
-    <div className="flex items-center gap-0.5">
-      <div className={activeCount >= 1 ? 'opacity-100' : 'opacity-40'}>
-        <img src={dotUrl} alt="" className="h-[10px] w-[14px]" aria-hidden />
-      </div>
-      <div className={activeCount >= 2 ? 'opacity-100' : 'opacity-40'}>
-        <img src={dotUrl} alt="" className="h-[10px] w-[14px]" aria-hidden />
-      </div>
-      <div className={activeCount >= 3 ? 'opacity-100' : 'opacity-40'}>
-        <img src={dotUrl} alt="" className="h-[10px] w-[14px]" aria-hidden />
-      </div>
+    <div className="flex items-center gap-1" role="img" aria-label={`Step ${activeCount} of 3`}>
+      {[1, 2, 3].map((step) => (
+        <span
+          key={step}
+          className={[
+            'size-2 rounded-full',
+            step <= activeCount ? 'bg-[#76b101]' : 'bg-[#1a1a1a]',
+          ].join(' ')}
+        />
+      ))}
     </div>
   )
 }

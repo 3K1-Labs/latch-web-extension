@@ -19,6 +19,8 @@ export function SendFlow({
   portfolioRows,
   portfolioLoading,
   portfolioError,
+  recentRecipients = [],
+  knownNamesByAddress = {},
   tokenPriceUsd,
   networkLabel,
   network = 'testnet',
@@ -34,6 +36,7 @@ export function SendFlow({
   onResolveMaxAmount,
   onSubmitSend,
   onContinueHome,
+  onStartNewSend,
   onTryAgainFromFailure,
 }: {
   surface: 'popup' | 'sidepanel'
@@ -43,6 +46,8 @@ export function SendFlow({
   portfolioRows: SmartAccountBalanceRow[]
   portfolioLoading: boolean
   portfolioError: string | null
+  recentRecipients?: string[]
+  knownNamesByAddress?: Record<string, string>
   tokenPriceUsd: number | null
   networkLabel: string
   network?: import('@latch/types').Network
@@ -60,6 +65,8 @@ export function SendFlow({
   onResolveMaxAmount: (token: SmartAccountBalanceRow) => Promise<string | null>
   onSubmitSend: () => void
   onContinueHome: () => void
+  /** Clears the draft and starts over at token select (success screen Back). */
+  onStartNewSend: () => void
   onTryAgainFromFailure: () => void
 }) {
   if (step === 'selectToken') {
@@ -84,8 +91,9 @@ export function SendFlow({
   if (step === 'selectRecipient') {
     return (
       <SendSelectRecipientScreen
-        token={draft.token}
         recipientAddress={draft.recipientAddress}
+        recentRecipients={recentRecipients}
+        knownNamesByAddress={knownNamesByAddress}
         onRecipientChange={(address, name) =>
           onDraftChange({ recipientAddress: address, recipientName: name })
         }
@@ -100,11 +108,11 @@ export function SendFlow({
       <SendEnterAmountScreen
         surface={surface}
         draft={draft}
+        tokens={portfolioRows}
         priceUsd={tokenPriceUsd}
         onDraftChange={onDraftChange}
         onResolveMaxAmount={onResolveMaxAmount}
         onBack={() => onStepChange('selectRecipient')}
-        onEditRecipient={() => onStepChange('selectRecipient')}
         onNext={() => onStepChange('summary')}
       />
     )
@@ -137,6 +145,8 @@ export function SendFlow({
         result={result}
         priceUsd={tokenPriceUsd}
         network={network}
+        onBack={onStartNewSend}
+        onClose={onBackFromSend}
         onContinue={onContinueHome}
         onViewReceipt={() => onStepChange('receipt')}
       />
@@ -150,6 +160,8 @@ export function SendFlow({
         draft={draft}
         errorDetail={result?.errorMessage}
         priceUsd={tokenPriceUsd}
+        onBack={() => onStepChange('enterAmount')}
+        onClose={onBackFromSend}
         onTryAgain={onTryAgainFromFailure}
       />
     )

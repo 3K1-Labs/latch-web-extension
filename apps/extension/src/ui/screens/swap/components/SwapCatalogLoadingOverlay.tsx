@@ -1,5 +1,5 @@
-import { LatchLoadingOverlay } from '../../../components/LatchLoadingOverlay'
+import { LoadingScreen } from '../../../components/LoadingScreen'
 
 export function SwapCatalogLoadingOverlay() {
-  return <LatchLoadingOverlay label="Loading tokens..." />
+  return <LoadingScreen placement="contained" label="Loading tokens..." />
 }

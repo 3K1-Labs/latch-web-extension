@@ -1,42 +1,34 @@
 import React, { useState } from 'react'
 
-import closeIconUrl from 'url:../../../assets/home/icon-close.svg'
-import aboutIconUrl from 'url:../../../assets/home/settings-about.svg'
-import addressBookIconUrl from 'url:../../../assets/home/settings-address-book.svg'
-import biometricsIconUrl from 'url:../../../assets/home/settings-biometrics.svg'
-import helpIconUrl from 'url:../../../assets/home/settings-help.svg'
-import logoutIconUrl from 'url:../../../assets/home/settings-logout.svg'
-import multisigIconUrl from 'url:../../../assets/home/settings-multisig.svg'
-import myAccountsIconUrl from 'url:../../../assets/home/settings-my-accounts.svg'
-import myProfileIconUrl from 'url:../../../assets/home/settings-my-profile.svg'
-import networkIconUrl from 'url:../../../assets/home/settings-network.svg'
-import notificationsIconUrl from 'url:../../../assets/home/settings-notifications.svg'
-import passwordIconUrl from 'url:../../../assets/home/settings-password.svg'
-import permissionsIconUrl from 'url:../../../assets/home/settings-permissions.svg'
-import recoveryPhraseIconUrl from 'url:../../../assets/home/settings-recovery-phrase.svg'
-import signersIconUrl from 'url:../../../assets/home/settings-signers.svg'
+import { useAccountCustomization } from '../hooks/useAccountCustomization'
+import { imageFileToAvatarDataUrl } from '../lib/accountCustomization'
 
+import { AccountNameScreen } from './settings/account/AccountNameScreen'
+import { AccountSettingScreen } from './settings/account/AccountSettingScreen'
+import { CustomisationScreen } from './settings/account/CustomisationScreen'
 import { AccountInformationScreen } from './settings/AccountInformationScreen'
 import { AddressBookScreen } from './settings/AddressBookScreen'
 import { ConfirmLogoutModal } from './settings/ConfirmLogoutModal'
-import { DeveloperModeConfirmScreen } from './settings/DeveloperModeConfirmScreen'
+import { DeveloperModeConfirmSheet } from './settings/DeveloperModeConfirmSheet'
+import { HelpSupportScreen } from './settings/HelpSupportScreen'
+import { NetworkScreen } from './settings/NetworkScreen'
 import { PermissionsFlow } from './settings/PermissionsFlow'
-import { ProfileCard } from './settings/ProfileCard'
-import { SettingItem } from './settings/SettingItem'
-import { SettingsSection } from './settings/SettingsSection'
-import { SettingsToggle } from './settings/SettingsToggle'
+import { ProfileMenu } from './settings/ProfileMenu'
+import { SettingsListScreen } from './settings/SettingsListScreen'
 import { ViewAccountsScreen, type ViewAccountItem } from './settings/ViewAccountsScreen'
-import { PulsingDot } from '../components/PulsingDot'
-
-const rowIconClass = 'h-5 w-5 object-contain'
 
 type SettingsView =
   | 'menu'
+  | 'settings'
   | 'accountInformation'
   | 'viewAccounts'
   | 'addressBook'
   | 'permissions'
-  | 'developerMode'
+  | 'network'
+  | 'helpSupport'
+  | 'accountSetting'
+  | 'accountName'
+  | 'customisation'
 
 export function SettingsScreen({
   surface,
@@ -44,8 +36,6 @@ export function SettingsScreen({
   accountAddress,
   accounts,
   activeAccountId,
-  biometricsEnabled,
-  onChangeBiometricsEnabled,
   sidePanelEnabled,
   onChangeSidePanelEnabled,
   onSaveAccountName,
@@ -55,10 +45,14 @@ export function SettingsScreen({
   onAddExistingMultisig,
   onDeleteAccount,
   onOpenMultisigWallets,
+  onOpenExplore,
+  onOpenHistory,
   onOpenAccountSigners,
   onOpenMultisigProposals,
   pendingMultisigProposalCount,
   networkLabel,
+  recentRecipients,
+  knownNamesByAddress,
   developerModeEnabled,
   onDeveloperModeApplied,
   onClose,
@@ -80,20 +74,42 @@ export function SettingsScreen({
   onAddExistingMultisig?: () => void
   onDeleteAccount?: (accountId: string) => Promise<void>
   onOpenMultisigWallets?: () => void
+  onOpenExplore?: () => void
+  onOpenHistory?: () => void
   onOpenAccountSigners?: () => void
   onOpenMultisigProposals?: () => void
   pendingMultisigProposalCount?: number
   networkLabel: string
+  /** Newest-first addresses this account recently sent to (Address Book "Most Recent"). */
+  recentRecipients: string[]
+  /** Labels for the user's own wallets, keyed by address. */
+  knownNamesByAddress: Record<string, string>
   developerModeEnabled: boolean
   onDeveloperModeApplied: () => void | Promise<void>
   onClose: () => void
   onLogout: () => void | Promise<void>
 }) {
   const [view, setView] = useState<SettingsView>('menu')
+  // Sub-screens open from the profile menu or the settings list; Back returns there.
+  const [returnTo, setReturnTo] = useState<'menu' | 'settings'>('menu')
+  const openFrom = (from: 'menu' | 'settings', next: SettingsView) => {
+    setReturnTo(from)
+    setView(next)
+  }
   const [pendingDeveloperMode, setPendingDeveloperMode] = useState<boolean | null>(null)
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false)
   const [logoutBusy, setLogoutBusy] = useState(false)
   const [logoutError, setLogoutError] = useState<string | undefined>(undefined)
+
+  const { customization, update: updateCustomization } = useAccountCustomization(
+    activeAccountId ?? (accountAddress !== '—' ? accountAddress : undefined)
+  )
+
+  const pickAvatar = (file: File) => {
+    void imageFileToAvatarDataUrl(file)
+      .then((avatarDataUrl) => updateCustomization({ avatarDataUrl }))
+      .catch(() => {})
+  }
 
   const handleClose = () => {
     setView('menu')
@@ -113,233 +129,169 @@ export function SettingsScreen({
     }
   }
 
-  if (view === 'developerMode' && pendingDeveloperMode != null) {
+  if (view === 'network') {
     return (
-      <div className="flex h-full w-full min-h-0 flex-col overflow-y-auto rounded-bl-lg rounded-br-lg bg-[#1c1c1c] py-6 pl-6 pr-4">
-        <DeveloperModeConfirmScreen
-          enabling={pendingDeveloperMode}
-          onBack={() => {
-            setPendingDeveloperMode(null)
-            setView('menu')
-          }}
+      <>
+        <NetworkScreen
+          surface={surface}
+          testnetEnabled={developerModeEnabled}
+          onSelect={(testnet) => setPendingDeveloperMode(testnet)}
+          onBack={() => setView('settings')}
+        />
+        <DeveloperModeConfirmSheet
+          isOpen={pendingDeveloperMode != null}
+          enabling={pendingDeveloperMode ?? false}
+          onClose={() => setPendingDeveloperMode(null)}
           onApplied={onDeveloperModeApplied}
         />
-      </div>
+      </>
     )
+  }
+
+  if (view === 'helpSupport') {
+    return <HelpSupportScreen surface={surface} onBack={() => setView('settings')} />
   }
 
   if (view === 'addressBook') {
     return (
-      <div className="flex h-full w-full min-h-0 flex-col overflow-y-auto rounded-bl-lg rounded-br-lg bg-[#1c1c1c] py-6 pl-6 pr-4">
-        <AddressBookScreen networkLabel={networkLabel} onBack={() => setView('menu')} />
-      </div>
+      <AddressBookScreen
+        surface={surface}
+        networkLabel={networkLabel}
+        recentRecipients={recentRecipients}
+        knownNamesByAddress={knownNamesByAddress}
+        onBack={() => setView(returnTo)}
+      />
     )
   }
 
   if (view === 'permissions') {
-    return (
-      <div className="flex h-full w-full min-h-0 flex-col overflow-y-auto rounded-bl-lg rounded-br-lg bg-[#1c1c1c] py-6 pl-6 pr-4">
-        <PermissionsFlow onBackToSettings={() => setView('menu')} />
-      </div>
-    )
+    return <PermissionsFlow surface={surface} onBackToSettings={() => setView(returnTo)} />
   }
 
   if (view === 'viewAccounts') {
     return (
-      <div className="flex h-full w-full min-h-0 flex-col overflow-y-auto rounded-bl-lg rounded-br-lg bg-[#1c1c1c] py-6 pl-6 pr-4">
-        <ViewAccountsScreen
-          surface={surface}
-          accounts={accounts}
-          activeAccountId={activeAccountId}
-          onBack={() => setView('menu')}
-          onAccountsChanged={() => onAccountsChanged?.()}
-          onCreateMultisig={() => onCreateMultisig?.()}
-          onAddExistingMultisig={() => onAddExistingMultisig?.()}
-          onDeleteAccount={async (accountId) => {
-            await onDeleteAccount?.(accountId)
-            onAccountsChanged?.()
-          }}
-          onSave={(accountId) => {
-            onSelectAccount?.(accountId)
-            setView('menu')
-          }}
-        />
-      </div>
+      <ViewAccountsScreen
+        surface={surface}
+        accounts={accounts}
+        activeAccountId={activeAccountId}
+        onBack={() => setView(returnTo)}
+        onAccountsChanged={() => onAccountsChanged?.()}
+        onGoHome={handleClose}
+        onCreateMultisig={() => onCreateMultisig?.()}
+        onAddExistingMultisig={() => onAddExistingMultisig?.()}
+        onDeleteAccount={async (accountId) => {
+          await onDeleteAccount?.(accountId)
+          onAccountsChanged?.()
+        }}
+        onSelectAccount={(accountId) => {
+          if (accountId !== activeAccountId) onSelectAccount?.(accountId)
+          setView(returnTo)
+        }}
+      />
     )
   }
 
   if (view === 'accountInformation') {
     return (
-      <div className="flex h-full w-full min-h-0 flex-col overflow-y-auto rounded-bl-lg rounded-br-lg bg-[#1c1c1c] py-6 pl-6 pr-4">
-        <AccountInformationScreen
-          accountName={accountName}
-          accountAddress={accountAddress}
-          onBack={() => setView('menu')}
-          onSave={(walletName) => {
-            onSaveAccountName?.(walletName)
-            setView('menu')
-          }}
-        />
-      </div>
+      <AccountInformationScreen
+        surface={surface}
+        accountName={accountName}
+        accountAddress={accountAddress}
+        avatarUrl={customization.avatarDataUrl}
+        onPickAvatar={pickAvatar}
+        onBack={() => setView(returnTo)}
+        onSave={(walletName) => {
+          onSaveAccountName?.(walletName)
+          setView(returnTo)
+        }}
+      />
+    )
+  }
+
+  if (view === 'accountSetting') {
+    return (
+      <AccountSettingScreen
+        surface={surface}
+        accountName={accountName}
+        accountAddress={accountAddress}
+        cardColor={customization.color}
+        avatarUrl={customization.avatarDataUrl}
+        onBack={() => setView('settings')}
+        onOpenAccountName={() => setView('accountName')}
+        onOpenCustomisation={() => setView('customisation')}
+      />
+    )
+  }
+
+  if (view === 'accountName') {
+    return (
+      <AccountNameScreen
+        surface={surface}
+        accountName={accountName}
+        onSave={(name) => onSaveAccountName?.(name)}
+        onBack={() => setView('accountSetting')}
+      />
+    )
+  }
+
+  if (view === 'customisation') {
+    return (
+      <CustomisationScreen
+        surface={surface}
+        accountName={accountName}
+        accountAddress={accountAddress}
+        color={customization.color}
+        avatarUrl={customization.avatarDataUrl}
+        onChangeColor={(color) => updateCustomization({ color })}
+        onPickAvatar={pickAvatar}
+        onSaveName={(name) => onSaveAccountName?.(name)}
+        onBack={() => setView('accountSetting')}
+      />
+    )
+  }
+
+  if (view === 'menu') {
+    return (
+      <ProfileMenu
+        surface={surface}
+        accountName={accountName}
+        accountAddress={accountAddress}
+        onOpenAccounts={() => openFrom('menu', 'viewAccounts')}
+        onOpenProfile={() => openFrom('menu', 'accountInformation')}
+        onOpenExplore={onOpenExplore}
+        onOpenMultisigWallets={onOpenMultisigWallets}
+        onOpenHistory={onOpenHistory}
+        onOpenSettings={() => setView('settings')}
+        onClose={handleClose}
+      />
     )
   }
 
   return (
-    <div className="flex h-full w-full min-h-0 flex-col items-end gap-2 overflow-y-auto rounded-bl-lg rounded-br-lg bg-[#1c1c1c] py-6 pl-6 pr-4">
-      <button
-        type="button"
-        onClick={handleClose}
-        className="relative size-5 shrink-0"
-        aria-label="Close settings"
-      >
-        <img
-          src={closeIconUrl}
-          alt=""
-          className="pointer-events-none absolute left-1/2 top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2"
-        />
-      </button>
-
-      <div className="w-full min-h-0 flex-1">
-        <ProfileCard
-          name={accountName}
-          address={accountAddress}
-          onClick={() => setView('viewAccounts')}
-        />
-
-        <div className="mt-5 flex flex-col gap-5">
-          <SettingsSection label="Account">
-            <SettingItem
-              icon={<img src={myProfileIconUrl} alt="" className={rowIconClass} />}
-              label="My Profile"
-            />
-            <SettingItem
-              icon={<img src={myAccountsIconUrl} alt="" className={rowIconClass} />}
-              label="My Accounts"
-              onClick={() => setView('viewAccounts')}
-            />
-            <SettingItem
-              icon={<img src={addressBookIconUrl} alt="" className={rowIconClass} />}
-              label="Address Book"
-              onClick={() => setView('addressBook')}
-            />
-            <SettingItem
-              icon={<img src={multisigIconUrl} alt="" className={rowIconClass} />}
-              label="Multisig Wallets"
-              onClick={() => onOpenMultisigWallets?.()}
-            />
-            {onOpenMultisigProposals ? (
-              <SettingItem
-                icon={<img src={multisigIconUrl} alt="" className={rowIconClass} />}
-                label="Multisig Proposals"
-                onClick={() => onOpenMultisigProposals()}
-                rightElement={
-                  pendingMultisigProposalCount && pendingMultisigProposalCount > 0 ? (
-                    <PulsingDot pulsing className="ml-2" />
-                  ) : undefined
-                }
-              />
-            ) : null}
-            <SettingItem
-              icon={<img src={recoveryPhraseIconUrl} alt="" className={rowIconClass} />}
-              label="Recovery Phrase"
-            />
-          </SettingsSection>
-
-          <SettingsSection label="Security">
-            <SettingItem
-              icon={<img src={biometricsIconUrl} alt="" className={rowIconClass} />}
-              label="Biometrics Authentication"
-              showChevron={false}
-              rightElement={
-                <SettingsToggle
-                  checked={biometricsEnabled}
-                  onChange={onChangeBiometricsEnabled}
-                  ariaLabel="Biometrics Authentication"
-                />
-              }
-            />
-            <SettingItem
-              icon={<img src={passwordIconUrl} alt="" className={rowIconClass} />}
-              label="Password"
-            />
-            {onOpenAccountSigners ? (
-              <SettingItem
-                icon={<img src={signersIconUrl} alt="" className={rowIconClass} />}
-                label="Signers"
-                onClick={onOpenAccountSigners}
-              />
-            ) : null}
-            <SettingItem
-              icon={<img src={permissionsIconUrl} alt="" className={rowIconClass} />}
-              label="Permissions"
-              onClick={() => setView('permissions')}
-            />
-          </SettingsSection>
-
-          <SettingsSection label="Preferences">
-            <SettingItem
-              icon={<img src={networkIconUrl} alt="" className={rowIconClass} />}
-              label={
-                <span className="flex min-w-0 flex-col">
-                  <span>Developer mode</span>
-                  <span className="text-[#fcfcfc]/opacity-60">Testnet</span>
-                </span>
-              }
-              showChevron={false}
-              rightElement={
-                <SettingsToggle
-                  checked={developerModeEnabled}
-                  onChange={(next) => {
-                    setPendingDeveloperMode(next)
-                    setView('developerMode')
-                  }}
-                  ariaLabel="Developer mode, testnet"
-                />
-              }
-            />
-            <SettingItem
-              icon={<img src={notificationsIconUrl} alt="" className={rowIconClass} />}
-              label="Notifications"
-            />
-            {onChangeSidePanelEnabled ? (
-              <SettingItem
-                icon={<img src={networkIconUrl} alt="" className={rowIconClass} />}
-                label="Side Panel"
-                showChevron={false}
-                rightElement={
-                  <SettingsToggle
-                    checked={sidePanelEnabled ?? false}
-                    onChange={onChangeSidePanelEnabled}
-                    ariaLabel="Enable side panel"
-                  />
-                }
-              />
-            ) : null}
-          </SettingsSection>
-
-          <SettingsSection label="Support">
-            <SettingItem
-              icon={<img src={helpIconUrl} alt="" className={rowIconClass} />}
-              label="Help & Support"
-            />
-            <SettingItem
-              icon={<img src={aboutIconUrl} alt="" className={rowIconClass} />}
-              label="About Latch"
-            />
-          </SettingsSection>
-
-          <SettingItem
-            icon={<img src={logoutIconUrl} alt="" className={rowIconClass} />}
-            label="Log Out"
-            danger
-            showChevron={false}
-            onClick={() => {
-              setLogoutError(undefined)
-              setLogoutConfirmOpen(true)
-            }}
-          />
-        </div>
-      </div>
+    <div className="relative h-full w-full">
+      <SettingsListScreen
+        surface={surface}
+        accountName={accountName}
+        accountAddress={accountAddress}
+        accountCount={accounts.length}
+        avatarUrl={customization.avatarDataUrl}
+        onBack={() => setView('menu')}
+        onOpenAccountSetting={() => setView('accountSetting')}
+        onOpenAccounts={() => openFrom('settings', 'viewAccounts')}
+        onOpenAddressBook={() => openFrom('settings', 'addressBook')}
+        onOpenAccountSigners={onOpenAccountSigners}
+        onOpenPermissions={() => openFrom('settings', 'permissions')}
+        onOpenNetwork={() => setView('network')}
+        onOpenHelp={() => setView('helpSupport')}
+        onOpenMultisigProposals={onOpenMultisigProposals}
+        pendingMultisigProposalCount={pendingMultisigProposalCount}
+        sidePanelEnabled={sidePanelEnabled}
+        onChangeSidePanelEnabled={onChangeSidePanelEnabled}
+        onLogout={() => {
+          setLogoutError(undefined)
+          setLogoutConfirmOpen(true)
+        }}
+      />
 
       <ConfirmLogoutModal
         isOpen={logoutConfirmOpen}

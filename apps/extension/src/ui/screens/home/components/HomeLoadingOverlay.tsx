@@ -1,5 +1,5 @@
-import { LatchLoadingOverlay } from '../../../components/LatchLoadingOverlay'
+import { LoadingScreen } from '../../../components/LoadingScreen'
 
 export function HomeLoadingOverlay() {
-  return <LatchLoadingOverlay label="Loading..." />
+  return <LoadingScreen placement="contained" label="Loading..." />
 }

@@ -33,6 +33,8 @@ describe('routeKeepsUiMountedForWebauthn', () => {
     expect(routeKeepsUiMountedForWebauthn('createPasskey')).toBe(true)
     expect(routeKeepsUiMountedForWebauthn('addAccountPasskey')).toBe(true)
     expect(routeKeepsUiMountedForWebauthn('send')).toBe(true)
+    // Confirm Swap (and its one-time rule setup) starts from the swap screen itself.
+    expect(routeKeepsUiMountedForWebauthn('swap')).toBe(true)
     expect(routeKeepsUiMountedForWebauthn('swapConfirm')).toBe(true)
     expect(routeKeepsUiMountedForWebauthn('addMultisigOwners')).toBe(true)
     expect(routeKeepsUiMountedForWebauthn('joinMultisig')).toBe(true)
@@ -44,7 +46,6 @@ describe('routeKeepsUiMountedForWebauthn', () => {
 
   it('returns false for ordinary routes', () => {
     expect(routeKeepsUiMountedForWebauthn('home')).toBe(false)
-    expect(routeKeepsUiMountedForWebauthn('swap')).toBe(false)
     expect(routeKeepsUiMountedForWebauthn('history')).toBe(false)
   })
 })

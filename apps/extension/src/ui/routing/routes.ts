@@ -17,6 +17,7 @@ export type Route =
   | 'multisigThreshold'
   | 'multisigReviewDeploy'
   | 'multisigSuccess'
+  | 'multisigDeployFailure'
   | 'addExistingMultisig'
   | 'joinMultisig'
   | 'multisigProposals'
@@ -49,6 +50,7 @@ export function routeKeepsUiMountedForWebauthn(route: Route): boolean {
     route === 'createPasskey' ||
     route === 'addAccountPasskey' ||
     route === 'send' ||
+    route === 'swap' ||
     route === 'swapConfirm' ||
     route === 'addMultisigOwners' ||
     route === 'joinMultisig' ||
@@ -112,6 +114,7 @@ export const MULTISIG_ROUTES: Route[] = [
   'multisigThreshold',
   'multisigReviewDeploy',
   'multisigSuccess',
+  'multisigDeployFailure',
   'addExistingMultisig',
   'joinMultisig',
   'multisigProposals',
