@@ -37,6 +37,8 @@ const STORAGE_KEYS = {
    */
   dappDisconnectedOrigins: 'latch.dappDisconnectedOrigins',
   pendingDappRequests: 'latch.pendingDappRequests',
+  /** Per-account card color + avatar photo (UI preference; see `ui/lib/accountCustomization.ts`). */
+  accountCustomization: 'latch.accountCustomization',
   multisigPendingInvites: 'latch.multisigPendingInvites',
   multisigDraftMeta: 'latch.multisigDraftMeta',
   multisigProposalsBannerDismissed: 'latch.multisigProposalsBannerDismissed',
@@ -891,6 +893,7 @@ export async function clearSession() {
     STORAGE_KEYS.dappPermissions,
     STORAGE_KEYS.dappDisconnectedOrigins,
     STORAGE_KEYS.pendingDappRequests,
+    STORAGE_KEYS.accountCustomization,
   ])
 }
 

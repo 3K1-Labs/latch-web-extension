@@ -306,6 +306,19 @@ describe('background/storage', () => {
     })
   })
 
+  it('clearSession wipes account customization (avatar photos), since logout is a full local wipe', async () => {
+    await chrome.storage.local.set({
+      'latch.accountCustomization': {
+        'acc-1': { color: '#FFBB2C', avatarDataUrl: 'data:image/jpeg;base64,AA' },
+      },
+    })
+
+    await clearSession()
+
+    const res = await chrome.storage.local.get(['latch.accountCustomization'])
+    expect(res['latch.accountCustomization']).toBeUndefined()
+  })
+
   describe('dapp permissions', () => {
     it('clearDappPermissions revokes one origin and leaves the others connected', async () => {
       await setDappPermissions('https://a.example', ['getPublicKey'])
