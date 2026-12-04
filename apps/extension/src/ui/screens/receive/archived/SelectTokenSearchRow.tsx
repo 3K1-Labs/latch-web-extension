@@ -1,6 +1,6 @@
 import React from 'react'
 
-import searchIconUrl from 'url:../../../../assets/home/icon-search.svg'
+import searchIconUrl from 'url:../../../../../assets/home/icon-search.svg'
 
 export function SelectTokenSearchRow({
   value,

@@ -1,7 +1,7 @@
 import React from 'react'
 
-import { CopyGlyph, useCopiedFlag } from '../../components/CopyIconButton'
-import { truncateMiddle } from '../../lib/sendAddress'
+import { CopyGlyph, useCopiedFlag } from '../../../components/CopyIconButton'
+import { truncateMiddle } from '../../../lib/sendAddress'
 
 export function ReceiveAddressCopyButton({ address }: { address: string }) {
   const { copied, markCopied } = useCopiedFlag()

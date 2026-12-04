@@ -1,9 +1,9 @@
 import React, { useMemo } from 'react'
 import type { SmartAccountBalanceRow } from '@latch/types'
 
-import stellarIcon from 'url:../../../../assets/icons/stellar.png'
+import stellarIcon from 'url:../../../../../assets/icons/stellar.png'
 
-import { tokenDisplayName } from '../../lib/sendAddress'
+import { tokenDisplayName } from '../../../lib/sendAddress'
 import { ReceiveTokenCard, type ReceiveToken } from './ReceiveTokenCard'
 
 export function ReceiveTokenList({

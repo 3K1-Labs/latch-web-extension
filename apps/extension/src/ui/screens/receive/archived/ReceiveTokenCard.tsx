@@ -1,10 +1,10 @@
 import React from 'react'
 
-import qrIconUrl from 'url:../../../../assets/receive/icon-qr.svg'
+import qrIconUrl from 'url:../../../../../assets/receive/icon-qr.svg'
 
-import { CopyIconButton } from '../../components/CopyIconButton'
-import { TokenAvatar } from '../../components/TokenAvatar'
-import { formatDisplayAmount2dp } from '../../lib/formatDisplay'
+import { CopyIconButton } from '../../../components/CopyIconButton'
+import { TokenAvatar } from '../../../components/TokenAvatar'
+import { formatDisplayAmount2dp } from '../../../lib/formatDisplay'
 
 export interface ReceiveToken {
   id: string

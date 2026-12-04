@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import type { SmartAccountBalanceRow } from '@latch/types'
 import { SelectTokenScreen } from './SelectTokenScreen'
 import { ReceiveQrScreen } from './ReceiveQrScreen'
-import { ReceiptConfirmScreen } from './ReceiptConfirmScreen'
+import { ReceiptConfirmScreen } from '../ReceiptConfirmScreen'
 import type { ReceiveToken } from './ReceiveTokenCard'
 
 export type ReceiveStep = 'selectToken' | 'qr' | 'receipt'
