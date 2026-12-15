@@ -10,7 +10,7 @@ import {
  * Production (mainnet) latch-api when `PLASMO_PUBLIC_LATCH_API_URL` is unset.
  * Developer mode (testnet) uses {@link DEFAULT_LATCH_STAGING_API_URL} instead.
  */
-export const DEFAULT_LATCH_API_URL = 'https://latch-backend.onrender.com'
+export const DEFAULT_LATCH_API_URL = 'https://latch-api-4cvn.onrender.com'
 
 /** Testnet latch-api (developer mode) when `PLASMO_PUBLIC_LATCH_STAGING_API_URL` is unset. */
 export const DEFAULT_LATCH_STAGING_API_URL = 'https://latch-api-testnet.onrender.com'

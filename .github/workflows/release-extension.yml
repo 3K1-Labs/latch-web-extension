@@ -1,0 +1,83 @@
+name: release-extension
+
+# Builds the extension from main and attaches the zip to a GitHub Release
+# tagged ext-v<apps/extension version>. Upload that zip to the Chrome Web
+# Store by hand. A version that already has a release is skipped: bump
+# apps/extension/package.json "version" to cut a new one.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/extension/**'
+      - 'packages/**'
+      - 'pnpm-lock.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-extension
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Read version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./apps/extension/package.json').version")
+          tag="ext-v${version}"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Release $tag already exists. Bump apps/extension/package.json version to release again."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup pnpm
+        if: steps.version.outputs.exists == 'false'
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.0
+
+      - name: Setup Node
+        if: steps.version.outputs.exists == 'false'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install dependencies
+        if: steps.version.outputs.exists == 'false'
+        run: pnpm install --frozen-lockfile
+
+      - name: Build and package
+        if: steps.version.outputs.exists == 'false'
+        run: |
+          cp apps/extension/.env.example apps/extension/.env
+          pnpm build
+          pnpm --filter @latch/extension package
+          ls -la apps/extension/build
+
+      - name: Create release
+        if: steps.version.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          zip="latch-extension-${TAG}.zip"
+          cp apps/extension/build/chrome-mv3-prod.zip "$zip"
+          gh release create "$TAG" "$zip" \
+            --target "$GITHUB_SHA" \
+            --title "Latch extension ${TAG#ext-}" \
+            --generate-notes
