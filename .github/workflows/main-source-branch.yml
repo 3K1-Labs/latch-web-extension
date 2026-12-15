@@ -1,0 +1,28 @@
+name: main-source-branch
+
+# main only takes changes from staging. Required status check on main
+# ("staging-only"): a PR into main from any other branch fails it.
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  staging-only:
+    name: staging-only
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require the staging branch of this repository
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ "$HEAD_REF" != "staging" ] || [ "$HEAD_REPO" != "$REPO" ]; then
+            echo "::error::PRs into main must come from $REPO:staging (this one is $HEAD_REPO:$HEAD_REF). Open it against staging instead."
+            exit 1
+          fi
+          echo "Source is $REPO:staging."
