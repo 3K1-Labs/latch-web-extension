@@ -6,7 +6,14 @@ import {
   setDeveloperModeLastOkAt,
 } from '../storage'
 
+/**
+ * Production (mainnet) latch-api when `PLASMO_PUBLIC_LATCH_API_URL` is unset.
+ * Developer mode (testnet) uses {@link DEFAULT_LATCH_STAGING_API_URL} instead.
+ */
 export const DEFAULT_LATCH_API_URL = 'https://latch-backend.onrender.com'
+
+/** Testnet latch-api (developer mode) when `PLASMO_PUBLIC_LATCH_STAGING_API_URL` is unset. */
+export const DEFAULT_LATCH_STAGING_API_URL = 'https://latch-api-testnet.onrender.com'
 
 /** Health check and the first latch-api call after a staging cold start. */
 export const DEVELOPER_MODE_COLD_START_MS = 35_000
@@ -27,11 +34,12 @@ export function productionLatchApiBaseUrl(): string {
   )
 }
 
-/** Staging deployment. Empty when the build has no developer-mode target. */
-export function stagingLatchApiBaseUrl(): string | undefined {
-  const raw = process.env.PLASMO_PUBLIC_LATCH_STAGING_API_URL as string | undefined
-  if (typeof raw !== 'string' || raw.trim() === '') return undefined
-  return raw.trim().replace(/\/$/, '')
+/** Testnet deployment used by developer mode. */
+export function stagingLatchApiBaseUrl(): string {
+  return trimBase(
+    process.env.PLASMO_PUBLIC_LATCH_STAGING_API_URL as string | undefined,
+    DEFAULT_LATCH_STAGING_API_URL
+  )
 }
 
 /**
@@ -45,8 +53,9 @@ export function previewLatchApiBaseUrl(): string | undefined {
 }
 
 /**
- * Production URL, or the staging URL when developer mode is on (the preview URL when the
- * developer target is `preview`). Throws before any fetch when the selected URL is unset.
+ * The active network picks the deployment: production (mainnet) normally, staging (testnet)
+ * when developer mode is on, or the preview URL when the developer target is `preview`.
+ * Throws before any fetch when preview is selected but its URL is unset.
  */
 export async function latchApiBaseUrl(): Promise<string> {
   if (!(await getDeveloperMode())) return productionLatchApiBaseUrl()
@@ -59,13 +68,7 @@ export async function latchApiBaseUrl(): Promise<string> {
     }
     return preview
   }
-  const staging = stagingLatchApiBaseUrl()
-  if (!staging) {
-    throw new Error(
-      'Developer mode requires PLASMO_PUBLIC_LATCH_STAGING_API_URL. No request was sent.'
-    )
-  }
-  return staging
+  return stagingLatchApiBaseUrl()
 }
 
 /** Market API base. Developer mode always follows the selected latch-api base (`{base}/v1`). */

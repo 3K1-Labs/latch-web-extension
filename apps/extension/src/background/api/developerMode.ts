@@ -79,14 +79,10 @@ export async function applyDeveloperMode(
   target: DeveloperApiTarget = 'staging'
 ): Promise<void> {
   if (enabled) {
-    const envName =
-      target === 'preview'
-        ? 'PLASMO_PUBLIC_LATCH_PREVIEW_API_URL'
-        : 'PLASMO_PUBLIC_LATCH_STAGING_API_URL'
     const base = target === 'preview' ? previewLatchApiBaseUrl() : stagingLatchApiBaseUrl()
     if (!base) {
       throw new BackendError(
-        `Developer mode requires ${envName}. Expected network "testnet". Developer mode was not changed.`,
+        'Developer mode requires PLASMO_PUBLIC_LATCH_PREVIEW_API_URL. Expected network "testnet". Developer mode was not changed.',
         { code: 'developer_mode_network' }
       )
     }

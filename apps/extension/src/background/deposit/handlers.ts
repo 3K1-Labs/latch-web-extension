@@ -3,14 +3,18 @@ import type {
   CreateDepositIntentRequest,
   DepositIntent,
   GetDepositIntentStatusRequest,
+  MoonPayWidget,
 } from '@latch/types'
 
 import { BackendError } from '../api/client'
-import { createDepositIntent, fetchDepositIntentStatus } from '../api/deposit'
-import { openMoonPayBuyTab } from '../../lib/moonpayBuyUrl'
+import {
+  createDepositIntent,
+  createMoonPayWidgetUrl,
+  fetchDepositIntentStatus,
+} from '../api/deposit'
+import { openMoonPayWidgetTab } from '../../lib/moonpayWidget'
 import { resolveAccessToken } from '../api/v1Client'
 import { v1AuthWalletForLinkedAccount } from '../cosign/v1AuthWallet'
-import { getActiveNetwork } from '../network/config'
 import { getAccounts } from '../storage'
 import type { OkFn } from '../messageResponse'
 
@@ -46,15 +50,35 @@ export function assertDepositIntent(intent: DepositIntent): DepositIntent {
   }
 }
 
-function mapMoonPayOpenError(err: unknown): never {
-  const message = err instanceof Error ? err.message : String(err)
-  if (/live keys cannot be used while the wallet is on testnet/i.test(message)) {
-    throw new BackendError(message, { code: 'moonpay_network_mismatch', status: 400 })
+/**
+ * Validate the widget-url response. The link must be an https MoonPay URL; it is
+ * returned unchanged because any edit breaks MoonPay's signature.
+ */
+export function assertMoonPayWidget(widget: MoonPayWidget): {
+  widgetUrl: string
+  intent: DepositIntent
+} {
+  const widgetUrl = typeof widget?.widget_url === 'string' ? widget.widget_url.trim() : ''
+  let host = ''
+  try {
+    const parsed = new URL(widgetUrl)
+    host = parsed.protocol === 'https:' ? parsed.hostname : ''
+  } catch {
+    host = ''
   }
-  if (/require a server-signed signature/i.test(message)) {
-    throw new BackendError(message, { code: 'moonpay_unsigned_url', status: 400 })
+  if (!host || !(host === 'moonpay.com' || host.endsWith('.moonpay.com'))) {
+    throw new BackendError('Latch API did not return a MoonPay link. MoonPay was not opened.', {
+      status: 502,
+      code: 'moonpay_missing_widget_url',
+    })
   }
-  throw err instanceof Error ? err : new Error(message)
+  const intent = assertDepositIntent({
+    intent_id: widget.intent_id,
+    memo_id: widget.memo_id,
+    pool_address: widget.pool_address,
+    expires_at: widget.expires_at,
+  })
+  return { widgetUrl, intent: { ...intent, widget_url: widgetUrl, widgetUrl } }
 }
 
 export async function tryHandleDepositMessage(
@@ -87,26 +111,18 @@ export async function tryHandleDepositMessage(
       const { wallet } = v1AuthWalletForLinkedAccount(account)
       await resolveAccessToken(wallet)
 
-      const intent = assertDepositIntent(
-        await createDepositIntent(wallet, smartAccountAddress, {
-          provider: req.openMoonPay ? 'moonpay' : undefined,
-        })
-      )
-
       if (req.openMoonPay) {
-        const network = await getActiveNetwork()
-        try {
-          await openMoonPayBuyTab({
-            poolAddress: intent.pool_address,
-            memoId: intent.memo_id,
-            intentId: intent.intent_id,
-            widgetUrl: signedWidgetUrlFromIntent(intent),
-            network,
-          })
-        } catch (err) {
-          mapMoonPayOpenError(err)
-        }
+        // The signed link and its intent come from one call; there is no
+        // fallback, so an API failure surfaces as an error and MoonPay stays closed.
+        const { widgetUrl, intent } = assertMoonPayWidget(
+          await createMoonPayWidgetUrl(wallet, smartAccountAddress)
+        )
+        await openMoonPayWidgetTab(widgetUrl)
+        sendResponse(ok(intent))
+        return true
       }
+
+      const intent = assertDepositIntent(await createDepositIntent(wallet, smartAccountAddress))
 
       sendResponse(ok(intent))
       return true

@@ -858,11 +858,21 @@ export interface DepositIntent {
   expires_at: string
   /**
    * Server-built on-ramp widget URL (snake_case from Latch API).
-   * MoonPay: HMAC-signed buy URL.
+   * MoonPay: signed buy URL from POST /v1/on-ramp/moonpay/widget-url.
    */
   widget_url?: string
   /** Server-built on-ramp widget URL (camelCase alias). */
   widgetUrl?: string
+}
+
+/** `data` of POST /v1/on-ramp/moonpay/widget-url: a signed MoonPay link plus the intent it pays into. */
+export interface MoonPayWidget {
+  /** Open unchanged: the signature covers the exact query string, and the link is tied to the caller's IP. */
+  widget_url: string
+  intent_id: string
+  memo_id: string
+  pool_address: string
+  expires_at: string
 }
 
 export interface DepositForward {
@@ -886,7 +896,10 @@ export interface DepositStatus {
 
 export interface CreateDepositIntentRequest {
   accountId: string
-  /** When true, background opens the MoonPay buy tab after minting the intent. */
+  /**
+   * When true, background asks latch-api for a signed MoonPay link (which mints the intent)
+   * and opens it. No link means an error; MoonPay is never opened with an unsigned URL.
+   */
   openMoonPay?: boolean
 }
 

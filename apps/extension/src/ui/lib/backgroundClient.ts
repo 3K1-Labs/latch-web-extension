@@ -78,17 +78,8 @@ export function friendlyError(e?: SerializableError): string {
   ) {
     return 'Latch is pointed at the wrong deployment.'
   }
-  if (e.code === 'moonpay_network_mismatch') {
-    return (
-      e.message ||
-      'MoonPay live keys cannot be used while the wallet is on testnet. Use a sandbox key or switch to mainnet.'
-    )
-  }
-  if (e.code === 'moonpay_unsigned_url') {
-    return (
-      e.message ||
-      'MoonPay did not return a signed widget URL. Funding cannot open an unsigned live buy link.'
-    )
+  if (e.code === 'moonpay_missing_widget_url') {
+    return e.message || 'Latch API did not return a MoonPay link. MoonPay was not opened.'
   }
   if (typeof e.message === 'string' && /failed to build setup transaction/i.test(e.message)) {
     return 'Could not set up send rules. Your smart account may not be deployed on this network yet — try again after the account finishes deploying.'
