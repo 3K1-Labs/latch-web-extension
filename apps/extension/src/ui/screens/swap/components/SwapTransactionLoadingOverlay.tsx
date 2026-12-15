@@ -1,8 +1,9 @@
-import { LatchLoadingOverlay } from '../../../components/LatchLoadingOverlay'
+import { LoadingScreen } from '../../../components/LoadingScreen'
 
 export function SwapTransactionLoadingOverlay() {
   return (
-    <LatchLoadingOverlay
+    <LoadingScreen
+      placement="contained"
       label="Swapping..."
       description="Please wait while your transaction is confirmed on the Stellar network."
     />

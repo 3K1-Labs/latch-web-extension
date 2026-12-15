@@ -22,6 +22,7 @@ import {
   explainSendDraftNotBuildable,
   isBuildSendMissingSetupError,
   isNoContextRuleError,
+  isRulesChangedError,
   passkeySetupPrerequisiteError,
 } from '../../ui/lib/sendTx'
 import { networkFeeChanged, networkFeeEquals } from '../../ui/lib/networkFee'
@@ -95,13 +96,18 @@ export async function executeSendSubmitInBackground(args: {
         submittedAt: new Date().toISOString(),
       }
     } catch (e) {
-      // Rules went missing since review: back to the summary, which sets them up and re-prices.
-      if (isNoContextRuleError(errShape(e))) throw reviewAgainError('setup_needed')
+      // Rules went missing or changed since review: back to the summary, which sets them up,
+      // rebuilds and re-prices. The old build is never signed again.
+      const shape = errShape(e)
+      if (isNoContextRuleError(shape) || isRulesChangedError(shape)) {
+        throw reviewAgainError('setup_needed')
+      }
       throw e
     }
   }
 
   let configuredSendRulesInLoop = false
+  let rebuiltAfterRulesChanged = false
   for (let attempt = 0; attempt < 5; attempt++) {
     let build: BuildSendTxResponse
     try {
@@ -109,6 +115,11 @@ export async function executeSendSubmitInBackground(args: {
       build = await buildSendTx({ ...(buildBody as BuildSendTxRequest), network })
     } catch (e) {
       const shape = errShape(e)
+      // The server re-indexed the account before answering: one rebuild, then surface it.
+      if (isRulesChangedError(shape) && !rebuiltAfterRulesChanged) {
+        rebuiltAfterRulesChanged = true
+        continue
+      }
       if (isBuildSendMissingSetupError(shape)) {
         const setupResult = await setupSendRulesForAccount(account, args.draft, args.network)
         if (setupResult === 'configured') configuredSendRulesInLoop = true
@@ -129,10 +140,17 @@ export async function executeSendSubmitInBackground(args: {
       throw reviewAgainError('fee_changed')
     }
 
-    const submitData = await signAndSubmitBuiltTxInBackground({
-      build,
-      activeAccount: account,
-    })
+    let submitData: SubmitTxResponse
+    try {
+      submitData = await signAndSubmitBuiltTxInBackground({
+        build,
+        activeAccount: account,
+      })
+    } catch (e) {
+      // Signed build is stale: the user reviews and signs a fresh one.
+      if (isRulesChangedError(errShape(e))) throw reviewAgainError('setup_needed')
+      throw e
+    }
     return {
       status: 'success',
       hash: extractTransactionHash(submitData),

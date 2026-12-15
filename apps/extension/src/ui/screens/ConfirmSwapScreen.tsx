@@ -1,3 +1,9 @@
+/**
+ * ARCHIVED — not routed. The swap redesign (Figma 895:24618) removed the separate approve step:
+ * Confirm Swap now signs from `SwapScreen`, driven by `useSwapConfirmQuote` in `SwapRouteViews`.
+ * Kept (with `swap/components/confirm/*` and its test) in case the step comes back. Do not wire
+ * new work through it.
+ */
 import React, { useEffect, useMemo, useState } from 'react'
 import { Pencil } from 'lucide-react'
 

@@ -31,33 +31,8 @@ export function formatFundError(e?: SerializableError, opts?: FormatFundErrorOpt
     return 'Latch is pointed at the wrong deployment.'
   }
 
-  if (code === 'moonpay_network_mismatch') {
-    return (
-      message ||
-      'MoonPay live keys cannot be used while the wallet is on testnet. Use a sandbox key or switch to mainnet.'
-    )
-  }
-
-  if (code === 'moonpay_unsigned_url') {
-    return (
-      message ||
-      'MoonPay did not return a signed widget URL. Funding cannot open an unsigned live buy link.'
-    )
-  }
-
-  if (code === 'transak_missing_widget_url') {
-    return (
-      message ||
-      'Transak did not return a widget URL. The Latch API must create a Transak session and return widget_url.'
-    )
-  }
-
-  if (code === 'transak_crypto_required') {
-    return message || 'Choose XLM or USDC before opening Transak.'
-  }
-
-  if (code === 'fund_provider_conflict') {
-    return message || 'Choose a single on-ramp provider.'
+  if (code === 'moonpay_missing_widget_url') {
+    return message || 'Latch API did not return a MoonPay link. MoonPay was not opened.'
   }
 
   if (

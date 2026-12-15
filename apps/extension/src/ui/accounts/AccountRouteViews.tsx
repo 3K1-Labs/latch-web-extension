@@ -111,7 +111,10 @@ export function AccountRouteViews({
     mode: 'registration' | 'authentication',
     optionsJSON: unknown
   ): Promise<unknown> {
-    return runWebauthnCredential(surface, mode, optionsJSON)
+    // Only "use existing passkey" authenticates here: the user picks which wallet to open.
+    return runWebauthnCredential(surface, mode, optionsJSON, {
+      discoverable: mode === 'authentication',
+    })
   }
 
   useEffect(() => {

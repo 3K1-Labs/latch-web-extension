@@ -1,19 +1,18 @@
 import React, { useMemo, useState } from 'react'
 
-import searchIconUrl from 'url:../../../assets/home/icon-search.svg'
-
 import { NewsCarousel } from '../components/NewsCarousel'
+import type { BalanceChange24h } from '../hooks/usePortfolioAndHistory'
 import type { HistoryItemVm } from '../types/history'
 import { HomeActionButtons } from './home/components/HomeActionButtons'
 import { HomeBalanceOverview } from './home/components/HomeBalanceOverview'
-import { HomeProfileButton } from './home/components/HomeProfileButton'
+import { HomeHeader } from './home/components/HomeHeader'
 import { HomeRecentActivity } from './home/components/HomeRecentActivity'
-import { MAIN_BOTTOM_NAV_CLEARANCE_PX } from './home/components/MainBottomNav'
 
+/** Home screen (Figma 895:13035). Section gaps follow the design: 36 / 24 / 36 / 40px. */
 export function HomeScreen({
   accountName,
+  accountAddress,
   onOpenSettings,
-  onOpenExplore,
   onOpenHistory,
   onOpenSend,
   onOpenReceive,
@@ -23,12 +22,12 @@ export function HomeScreen({
   onSelectActivity,
   recentActivity,
   totalBalanceUsd,
-  balanceChangePercent,
+  balanceChange24h,
   showPendingMultisigDot,
 }: {
   accountName: string
+  accountAddress?: string | null
   onOpenSettings: () => void
-  onOpenExplore: () => void
   onOpenHistory: () => void
   onOpenSend?: () => void
   onOpenReceive?: () => void
@@ -38,7 +37,7 @@ export function HomeScreen({
   onSelectActivity?: (item: HistoryItemVm) => void
   recentActivity: HistoryItemVm[]
   totalBalanceUsd?: string | null
-  balanceChangePercent?: string | null
+  balanceChange24h?: BalanceChange24h | null
   showPendingMultisigDot?: boolean
 }) {
   const [hidden, setHidden] = useState(false)
@@ -46,36 +45,24 @@ export function HomeScreen({
   const recentItems = useMemo(() => recentActivity.slice(0, 4), [recentActivity])
 
   return (
-    <div
-      className="flex min-h-0 flex-1 flex-col gap-[21px] overflow-auto"
-      style={{ paddingBottom: MAIN_BOTTOM_NAV_CLEARANCE_PX }}
-    >
-      <div className="flex items-center justify-between">
-        <HomeProfileButton
-          accountName={accountName}
-          onClick={onOpenSettings}
-          showPendingDot={showPendingMultisigDot}
+    <div className="flex min-h-0 flex-1 flex-col overflow-auto">
+      <HomeHeader
+        accountName={accountName}
+        accountAddress={accountAddress}
+        onOpenProfile={onOpenSettings}
+        showPendingDot={showPendingMultisigDot}
+      />
+
+      <div className="mt-9 flex justify-center">
+        <HomeBalanceOverview
+          totalBalanceUsd={totalBalanceUsd}
+          change24h={balanceChange24h}
+          hidden={hidden}
+          onToggleHidden={() => setHidden((v) => !v)}
         />
-        <button
-          type="button"
-          onClick={onOpenExplore}
-          className="h-5 w-5 shrink-0"
-          aria-label="Explore"
-        >
-          <img src={searchIconUrl} alt="" className="h-5 w-5" />
-        </button>
       </div>
 
-      <div className="flex flex-col gap-[21px]">
-        <div className="flex justify-center">
-          <HomeBalanceOverview
-            totalBalanceUsd={totalBalanceUsd}
-            changePercent={balanceChangePercent}
-            hidden={hidden}
-            onToggleHidden={() => setHidden((v) => !v)}
-          />
-        </div>
-
+      <div className="mt-6">
         <HomeActionButtons
           onFund={onOpenFund}
           onSend={onOpenSend}
@@ -83,9 +70,11 @@ export function HomeScreen({
           onSwap={onOpenSwap}
           swapDisabled={swapDisabled}
         />
+      </div>
 
-        <NewsCarousel className="w-full self-stretch" />
+      <NewsCarousel className="mt-9 self-stretch" />
 
+      <div className="mt-10">
         <HomeRecentActivity
           items={recentItems}
           onViewAll={onOpenHistory}

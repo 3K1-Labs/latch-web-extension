@@ -12,7 +12,7 @@ export function MultisigJoinPopupRedirect({ token }: { token: string }) {
   }, [token])
 
   return (
-    <div className="flex h-[600px] w-[360px] items-center justify-center bg-bg px-6 text-center text-sm text-muted">
+    <div className="flex h-[600px] w-[360px] items-center justify-center bg-[#020202] px-6 text-center text-[14px] leading-[22px] text-[#706f6f]">
       Opening multisig invite…
     </div>
   )

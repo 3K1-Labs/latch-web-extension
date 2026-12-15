@@ -12,6 +12,8 @@ export const LATCH_PUBLIC_METHODS = [
   'getNetwork',
   'getAddress',
   'getNetworkDetails',
+  'requestSession',
+  'getSessions',
   'disconnect',
   'on',
   'off',

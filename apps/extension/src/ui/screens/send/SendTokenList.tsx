@@ -36,29 +36,39 @@ export function SendTokenList({
 
   if (loading) {
     return (
-      <div className="py-12 text-center text-sm tracking-[-0.28px] text-muted">
+      <div className="py-12 text-center text-[14px] leading-[22px] tracking-[0.14px] text-[#706f6f]">
         Loading balances…
       </div>
     )
   }
 
   if (error) {
-    return <div className="py-12 text-center text-sm tracking-[-0.28px] text-red-300">{error}</div>
+    return (
+      <div className="py-12 text-center text-[14px] leading-[22px] tracking-[0.14px] text-red-300">
+        {error}
+      </div>
+    )
   }
 
   if (filtered.length === 0) {
     return (
-      <div className="py-12 text-center text-sm tracking-[-0.28px] text-muted">
+      <div className="py-12 text-center text-[14px] leading-[22px] tracking-[0.14px] text-[#706f6f]">
         {search.trim() ? `No tokens match "${search}"` : 'No tokens available to send'}
       </div>
     )
   }
 
   return (
-    <div className="flex flex-col gap-2 pb-6">
-      {filtered.map((token) => (
-        <SendTokenCard key={token.sacContractId} token={token} onSelect={() => onSelect(token)} />
-      ))}
+    <div className="flex w-full flex-col gap-3 pb-6">
+      <div className="flex w-full items-center justify-between whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.14px] text-[#706f6f]">
+        <p>Assets</p>
+        <p className="text-right">Wallet Balance</p>
+      </div>
+      <div className="flex w-full flex-col gap-[10px]">
+        {filtered.map((token) => (
+          <SendTokenCard key={token.sacContractId} token={token} onSelect={() => onSelect(token)} />
+        ))}
+      </div>
     </div>
   )
 }

@@ -1,19 +1,25 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect } from 'react'
 import { createPortal } from 'react-dom'
 
-import closeIconUrl from 'url:../../../../assets/home/icon-close.svg'
+import multisigCreateIconUrl from 'url:../../../../assets/accounts/icon-multisig-create.svg'
+import multisigExistingIconUrl from 'url:../../../../assets/accounts/icon-multisig-existing.svg'
+import smartAccountIconUrl from 'url:../../../../assets/accounts/icon-smart-account.svg'
 
-type AddAccountOption = 'smartAccount' | 'multisig' | 'existingMultisig'
+import { SettingsPageHeader } from './SettingsPageHeader'
 
-function AddAccountOptionCard({
+/** Option row (Figma 932:26617): 40px #1D1D1D disc with a 24px icon, title + description. */
+function AddAccountOptionRow({
+  iconUrl,
   title,
   description,
-  selected,
+  highlighted = false,
   onClick,
 }: {
+  iconUrl: string
   title: string
   description: string
-  selected: boolean
+  /** The first option sits on the `input-box` surface (#0F0F0F) in the design. */
+  highlighted?: boolean
   onClick: () => void
 }) {
   return (
@@ -21,22 +27,31 @@ function AddAccountOptionCard({
       type="button"
       onClick={onClick}
       className={[
-        'w-full rounded-[14px] bg-[#2a2928] p-3 text-left transition-colors',
-        selected ? 'border border-[#f0a300]' : 'border border-transparent',
+        'flex w-full items-start gap-5 rounded-[20px] px-6 py-4 text-left',
+        highlighted ? 'bg-[#0f0f0f]' : '',
       ].join(' ')}
     >
-      <div className="flex flex-col gap-1.5">
-        <p className="text-base font-semibold leading-[1.31] tracking-[-0.16px] text-[#fcfcfc]">
-          {title}
-        </p>
-        <p className="text-sm font-normal leading-[1.34] tracking-[-0.28px] text-[#b3b3b3]">
+      <span className="relative size-10 shrink-0 overflow-clip rounded-[1000px] bg-[#1d1d1d]">
+        <img
+          src={iconUrl}
+          alt=""
+          width={24}
+          height={24}
+          className="absolute left-2 top-2 block size-6"
+          aria-hidden
+        />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col items-start gap-[6px]">
+        <span className="w-full text-[16px] font-medium leading-6 text-white">{title}</span>
+        <span className="w-full text-[14px] font-normal leading-5 tracking-[0.14px] text-[#706f6f]">
           {description}
-        </p>
-      </div>
+        </span>
+      </span>
     </button>
   )
 }
 
+/** Add Account sheet (Figma 932:26605), opened from My Accounts "+". Back closes it. */
 export function AddAccountModal({
   isOpen,
   onClose,
@@ -50,89 +65,53 @@ export function AddAccountModal({
   onSelectMultisig: () => void
   onSelectExistingMultisig: () => void
 }) {
-  const [selected, setSelected] = useState<AddAccountOption | null>(null)
-
   useEffect(() => {
-    if (!isOpen) setSelected(null)
-  }, [isOpen])
+    if (!isOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [isOpen, onClose])
 
   if (!isOpen) return null
 
-  const handleClose = () => {
-    setSelected(null)
-    onClose()
-  }
-
-  const handleSelect = (option: AddAccountOption) => {
-    setSelected(option)
-    if (option === 'smartAccount') {
-      onSelectSmartAccount()
-      return
-    }
-    if (option === 'existingMultisig') {
-      onSelectExistingMultisig()
-      return
-    }
-    onSelectMultisig()
-  }
-
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-6">
+    <div className="fixed inset-0 z-[100] flex items-end justify-center">
       <button
         type="button"
         className="absolute inset-0 bg-[#121212]/90"
         aria-label="Close add account dialog"
-        onClick={handleClose}
+        onClick={onClose}
       />
       <div
-        className="relative z-10 w-full max-w-[354px] rounded-[18px] bg-[#222121] px-3 py-4"
+        className="relative z-10 w-full overflow-clip rounded-[40px] bg-[#020202] px-6 pb-6 pt-[18px] animate-screenIn"
         role="dialog"
         aria-modal="true"
-        aria-labelledby="add-account-title"
-        onClick={(e) => e.stopPropagation()}
+        aria-label="Add Account"
       >
-        <div className="flex w-full flex-col gap-3">
-          <div className="flex items-center gap-2.5">
-            <h2
-              id="add-account-title"
-              className="min-w-0 flex-1 text-[22px] font-medium leading-[1.32] tracking-[-0.44px] text-[#fcfcfc]"
-            >
-              Add Account
-            </h2>
-            <button
-              type="button"
-              onClick={handleClose}
-              className="relative size-5 shrink-0"
-              aria-label="Close"
-            >
-              <img
-                src={closeIconUrl}
-                alt=""
-                className="pointer-events-none absolute left-1/2 top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2"
-              />
-            </button>
-          </div>
+        <SettingsPageHeader title="Add Account" onBack={onClose} />
 
-          <div className="flex flex-col gap-3">
-            <AddAccountOptionCard
-              title="Create Smart Account"
-              description="Set up a smart account with advanced security and flexible permissions."
-              selected={selected === 'smartAccount'}
-              onClick={() => handleSelect('smartAccount')}
-            />
-            <AddAccountOptionCard
-              title="Create a MultiSig Wallet"
-              description="Create a wallet that requires multiple approvals."
-              selected={selected === 'multisig'}
-              onClick={() => handleSelect('multisig')}
-            />
-            <AddAccountOptionCard
-              title="Add existing MultiSig"
-              description="Paste the address of a MultiSig wallet you already co-own."
-              selected={selected === 'existingMultisig'}
-              onClick={() => handleSelect('existingMultisig')}
-            />
-          </div>
+        <div className="mt-[50px] flex w-full flex-col gap-5">
+          <AddAccountOptionRow
+            highlighted
+            iconUrl={smartAccountIconUrl}
+            title="Create Smart Account"
+            description="Set up a smart account with advanced security and flexible permissions."
+            onClick={onSelectSmartAccount}
+          />
+          <AddAccountOptionRow
+            iconUrl={multisigCreateIconUrl}
+            title="Create Multisig Wallet"
+            description="Create a wallet that requires multiple approvals."
+            onClick={onSelectMultisig}
+          />
+          <AddAccountOptionRow
+            iconUrl={multisigExistingIconUrl}
+            title="Add Existing Multisig Wallet"
+            description="Paste the address of a Multisig wallet you already co-own"
+            onClick={onSelectExistingMultisig}
+          />
         </div>
       </div>
     </div>,

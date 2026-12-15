@@ -51,8 +51,10 @@ export function normalizeMultisigProposalDetail(raw: unknown): MultisigProposalD
       : rec
   ) as MultisigProposalDetail
 
+  // The Go API names it `multisigAccount`; older shapes used `account`.
+  const accountRaw = rec.multisigAccount ?? rec.account
   const account = (
-    rec.account && typeof rec.account === 'object' ? (rec.account as Record<string, unknown>) : {}
+    accountRaw && typeof accountRaw === 'object' ? (accountRaw as Record<string, unknown>) : {}
   ) as MultisigAccount
 
   const members =

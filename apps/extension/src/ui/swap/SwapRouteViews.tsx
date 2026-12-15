@@ -12,8 +12,7 @@ import type {
   StoredAccount,
 } from '@latch/types'
 
-import { SwapScreen, swapWalletLabel } from '../screens/SwapScreen'
-import { ConfirmSwapScreen } from '../screens/ConfirmSwapScreen'
+import { SwapScreen } from '../screens/SwapScreen'
 import { SwapFailureScreen } from '../screens/swap/SwapFailureScreen'
 import { SwapSuccessScreen } from '../screens/swap/SwapSuccessScreen'
 import { friendlyError, logLatchError, sendToBackground } from '../lib/backgroundClient'
@@ -221,6 +220,16 @@ export function SwapRouteViews({
   const swapQuote = confirm.quote
   const setSwapQuote = confirm.setQuote
 
+  /** The swap screen reports the quote for the amount on screen; Confirm signs exactly that. */
+  const handleQuoteChange = useCallback(
+    (quote: SwapQuoteVm | null, draft: SwapDraft) => {
+      if (confirm.isSubmitting()) return
+      setSwapDraft(draft)
+      setSwapQuote(quote)
+    },
+    [confirm.isSubmitting, setSwapQuote]
+  )
+
   function resetSwapFlow() {
     setSwapDraft(null)
     setSwapBusy(false)
@@ -279,11 +288,14 @@ export function SwapRouteViews({
       if (payload.quote) setSwapQuote(payload.quote as SwapQuoteVm)
       setSwapBusy(false)
       if (outcome.status === 'review_again') {
-        // Nothing was signed (fee changed or setup finished): back to the confirm screen, which
-        // prepares again and shows the fee that will be signed.
+        // Nothing was signed (fee changed or setup finished): back to the swap screen, which
+        // quotes and prepares again and shows the fee that will be signed.
         setSwapStep('confirm')
         confirm.setNotice(outcome.error ?? null)
-      } else if (outcome.status === 'success') {
+        onSetRoute('swap')
+        return
+      }
+      if (outcome.status === 'success') {
         setSwapStep('success')
         setSwapFailureDetail(null)
         void onLoadPortfolio()
@@ -335,6 +347,7 @@ export function SwapRouteViews({
       if (!res.ok) throw new Error(friendlyError(res.error) || 'Swap failed.')
 
       setSwapStep('success')
+      onSetRoute('swapConfirm')
       await clearPendingWalletOutcome()
       void onLoadPortfolio()
       const submit = res.data!.submit
@@ -349,6 +362,7 @@ export function SwapRouteViews({
       console.error('[latch:swap]', e)
       setSwapFailureDetail(e instanceof Error ? e.message : String(e))
       setSwapStep('failure')
+      onSetRoute('swapConfirm')
       if (surface === 'popup') {
         await writePendingWalletOutcome({
           kind: 'swap',
@@ -364,6 +378,12 @@ export function SwapRouteViews({
       setSwapBusy(false)
     }
   }
+
+  // `swapConfirm` now only shows a result; the confirm step lives on the swap screen.
+  const resultStep = swapStep === 'success' || swapStep === 'failure'
+  useEffect(() => {
+    if (route === 'swapConfirm' && !resultStep && !swapBusy) onSetRoute('swap')
+  }, [route, resultStep, swapBusy, onSetRoute])
 
   if (loading) return null
   if (route !== 'swap' && route !== 'swapConfirm') return null
@@ -381,18 +401,26 @@ export function SwapRouteViews({
           <SwapScreen
             surface={surface}
             accountId={activeAccount?.id ?? ''}
-            walletLabel={swapWalletLabel(activeAccount?.smartAccountAddress)}
+            accountAddress={activeAccount?.smartAccountAddress}
             initialState={swapDraft ?? undefined}
             payTokenCatalog={swapPayTokenCatalogWithIcons}
             receiveTokenCatalog={swapReceiveTokenCatalogWithIcons}
             preferredReceiveTokenIds={swapPreferredReceiveTokenIds}
             tokenPriceUsdBySymbol={swapTokenPriceUsdBySymbol}
             onBack={() => onSetRoute('home')}
-            onContinue={(q, d) => {
-              setSwapDraft(d)
-              setSwapQuote(q)
-              setSwapStep('confirm')
-              onSetRoute('swapConfirm')
+            quote={swapQuote}
+            onQuoteChange={handleQuoteChange}
+            feeLoading={confirm.loading}
+            confirmBlocked={confirm.confirmBlocked}
+            setupRequired={confirm.setupRequired}
+            busy={swapBusy}
+            errorMessage={confirm.error}
+            statusMessage={confirm.notice}
+            onConfirm={() => {
+              void handleConfirmSwap()
+            }}
+            onRunSetup={() => {
+              void confirm.runRequiredSetup()
             }}
           />
         ) : null}
@@ -408,48 +436,37 @@ export function SwapRouteViews({
         flowHeightClass,
       ].join(' ')}
     >
-      {swapDraft && swapQuote ? (
+      {swapDraft && swapQuote && resultStep ? (
         swapStep === 'success' ? (
           <SwapSuccessScreen
             draft={swapDraft}
             quote={swapQuote}
             resolveSwapToken={resolveSwapToken}
+            onBack={() => {
+              resetSwapFlow()
+              onSetRoute('swap')
+            }}
             onBackToHome={() => {
               resetSwapFlow()
               onSetRoute('home')
             }}
           />
-        ) : swapStep === 'failure' ? (
+        ) : (
           <SwapFailureScreen
             draft={swapDraft}
             quote={swapQuote}
             resolveSwapToken={resolveSwapToken}
             errorDetail={swapFailureDetail}
             onBack={() => {
-              resetSwapFlow()
-              onSetRoute('swap')
-            }}
-            onTryAgain={() => {
+              // Back to the swap screen with the same draft; it quotes again before Confirm.
               setSwapFailureDetail(null)
               setSwapStep('confirm')
-            }}
-          />
-        ) : (
-          <ConfirmSwapScreen
-            surface={surface}
-            draft={swapDraft}
-            quote={swapQuote}
-            resolveSwapToken={resolveSwapToken}
-            receiveAddress={activeAccount?.smartAccountAddress}
-            busy={swapBusy}
-            confirmDisabled={confirm.confirmBlocked}
-            feeError={confirm.error ?? confirm.notice}
-            onBackOrCancel={() => {
-              if (swapBusy) return
+              setSwapQuote(null)
               onSetRoute('swap')
             }}
-            onConfirm={() => {
-              void handleConfirmSwap()
+            onBackToHome={() => {
+              resetSwapFlow()
+              onSetRoute('home')
             }}
           />
         )

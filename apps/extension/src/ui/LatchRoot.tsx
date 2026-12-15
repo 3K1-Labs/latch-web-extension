@@ -10,6 +10,7 @@ import type {
 } from '@latch/types'
 
 import { HistoryScreen } from './screens/history/HistoryScreen'
+import { ownWalletNamesByAddress, recentSendRecipients } from './screens/send/recentRecipients'
 import { HomeScreen } from './screens/HomeScreen'
 import { TransactionDetailScreen } from './screens/transaction-detail/TransactionDetailScreen'
 import { MigrationScreen } from './screens/MigrationScreen'
@@ -27,14 +28,13 @@ import { SwapTransactionLoadingOverlay } from './screens/swap/components/SwapTra
 import { openOnboardingTab } from './onboarding/openOnboardingTab'
 import { AccountMenu } from './components/AccountMenu'
 import { HomeLoadingOverlay } from './screens/home/components/HomeLoadingOverlay'
-import { MainBottomNav, type MainTab } from './screens/home/components/MainBottomNav'
 import { storedAccountLabel } from './lib/storedAccountLabel'
-import { FullScreenLoaderOverlay } from './components/FullScreenLoaderOverlay'
+import { LoadingBackdrop, LoadingScreen } from './components/LoadingScreen'
 import { markMigrationHomePromoCompleted } from './lib/migrationHomePrefs'
 import { RenameAccountDialog } from './components/RenameAccountDialog'
 import { OpenSetupTabScreen } from './screens/setup/OpenSetupTabScreen'
 import { MigrationSuccessScreen } from './screens/migration/MigrationSuccessScreen'
-import { ReceiveFlow } from './screens/receive/ReceiveFlow'
+import { ReceiveScreen } from './screens/receive/ReceiveScreen'
 import { FundScreen } from './screens/fund/FundScreen'
 import { buildTransactionDetail } from './lib/historyFormat'
 import type { TransactionDetailVm } from './types/transaction-detail'
@@ -43,6 +43,7 @@ import { closeWalletSurface, openSidePanel, setDefaultSurface } from './lib/uiSu
 import {
   MULTISIG_ROUTES,
   ROUTES_GATED_BY_MNEMONIC_UNLOCK,
+  RULE_ROUTES,
   SIGNER_ROUTES,
   resolveMainRoute,
   routeKeepsUiMountedForWebauthn,
@@ -55,11 +56,25 @@ import { useUiSurfacePreference } from './hooks/useUiSurfacePreference'
 import { useAccountsHydration } from './hooks/useAccountsHydration'
 import { usePortfolioAndHistory } from './hooks/usePortfolioAndHistory'
 import { AccountSignersRouteViews } from './signers/AccountSignersRouteViews'
+import { AccessRulesRouteViews } from './rules/AccessRulesRouteViews'
+import { MultisigSignersRouteViews } from './multisig/MultisigSignersRouteViews'
+import { contextRulesEnabled } from './lib/latchEnv'
 import { SwapRouteViews, type SwapOverlayFlags } from './swap/SwapRouteViews'
 import { SendRouteViews } from './send/SendRouteViews'
+import type { SendStep } from './types/send'
 import { AccountRouteViews } from './accounts/AccountRouteViews'
 import { DappRouteViews } from './dapp/DappRouteViews'
 import { readPendingWalletOutcome } from '../lib/walletOutcome'
+
+/** Send steps already on the new Figma design (page background #020202). */
+const REDESIGNED_SEND_STEPS: ReadonlySet<SendStep> = new Set([
+  'selectToken',
+  'selectRecipient',
+  'enterAmount',
+  'summary',
+  'success',
+  'failure',
+])
 
 export function LatchRoot({ surface }: { surface: Surface }) {
   useTheme()
@@ -69,6 +84,8 @@ export function LatchRoot({ surface }: { surface: Surface }) {
     parseMultisigJoinTokenFromLocation() ? 'joinMultisig' : 'home'
   )
   const [page, setPage] = useState<Page>('main')
+  /** Send step on screen; only the redesigned steps take the new page background. */
+  const [sendStep, setSendStep] = useState<SendStep>('selectToken')
 
   const [loading, setLoading] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -84,6 +101,7 @@ export function LatchRoot({ surface }: { surface: Surface }) {
       else if (pending.kind === 'dapp') setRoute('dappApproval')
       else if (pending.kind === 'multisigApprove') setRoute('multisigProposalDetail')
       else if (pending.kind === 'accountSigners') setRoute('accountSigners')
+      else if (pending.kind === 'accessRules') setRoute('accessRules')
     })()
   }, [surface])
 
@@ -100,6 +118,8 @@ export function LatchRoot({ surface }: { surface: Surface }) {
     activeNetwork,
     networkLabel,
     developerMode,
+    developerApiTarget,
+    previewApiHost,
     refreshDeployment,
     activeAccount,
     activeAccountLabel,
@@ -112,6 +132,7 @@ export function LatchRoot({ surface }: { surface: Surface }) {
   const {
     portfolioRows,
     totalBalanceUsd,
+    balanceChange24h,
     portfolioLoading,
     portfolioHydrated,
     portfolioError,
@@ -119,7 +140,6 @@ export function LatchRoot({ surface }: { surface: Surface }) {
     historyLoading,
     historyError,
     recentActivityItems,
-    loadHistory,
     loadPortfolio,
   } = usePortfolioAndHistory({
     accounts,
@@ -133,12 +153,21 @@ export function LatchRoot({ surface }: { surface: Surface }) {
     accountsLoadSucceeded,
   })
 
+  const recentRecipients = useMemo(
+    () => recentSendRecipients(recentActivityItems),
+    [recentActivityItems]
+  )
+  const ownWalletNames = useMemo(() => ownWalletNamesByAddress(accounts), [accounts])
+
   const [renameAccountId, setRenameAccountId] = useState<string | null>(null)
   const [renameDraft, setRenameDraft] = useState('')
+  /** History's date-filter page has no bottom nav (Figma 908:8808). */
   const [multisigJoinToken, setMultisigJoinToken] = useState<string | null>(() =>
     parseMultisigJoinTokenFromLocation()
   )
   const [multisigDetailProposalId, setMultisigDetailProposalId] = useState<string | null>(null)
+  /** The dApp request on screen uses the redesign (Grant session). */
+  const [dappRedesigned, setDappRedesigned] = useState(false)
   const [multisigProposals, setMultisigProposals] = useState<MultisigProposal[]>([])
   const [, setMultisigBannerDismissedIds] = useState<string[]>([])
 
@@ -217,13 +246,6 @@ export function LatchRoot({ surface }: { surface: Surface }) {
 
   function openSendFlow() {
     openSendRef.current()
-  }
-
-  function handleMainTabSelect(tab: MainTab) {
-    if (tab === 'home') setRoute('home')
-    else if (tab === 'swap') openSwapFromNav()
-    else if (tab === 'history') setRoute('history')
-    else if (tab === 'explore') setRoute('explore')
   }
 
   const showOnboardingTabPrompt =
@@ -311,7 +333,9 @@ export function LatchRoot({ surface }: { surface: Surface }) {
     swapOverlayFlags.catalogLoading &&
     swapOverlayFlags.payCatalogEmpty
   const showSwapLoadingOverlay =
-    swapOverlayFlags.swapBusy && route === 'swapConfirm' && swapOverlayFlags.swapStep === 'confirm'
+    swapOverlayFlags.swapBusy &&
+    (route === 'swap' || route === 'swapConfirm') &&
+    swapOverlayFlags.swapStep === 'confirm'
   const routeContentMarginClass = showTopHeader ? 'mt-2' : 'mt-0'
 
   useMultisigJoinTokenOnMount((token) => {
@@ -322,18 +346,7 @@ export function LatchRoot({ surface }: { surface: Surface }) {
   const multisigRoutes = MULTISIG_ROUTES
   const isMultisigRoute = multisigRoutes.includes(route as Route)
   const isSignerRoute = SIGNER_ROUTES.includes(route as Route)
-
-  const mainTabRoutes = ['home', 'swap', 'history', 'explore'] as const
-  const showMainBottomNav =
-    !needsMnemonicUnlock && (mainTabRoutes as readonly string[]).includes(route)
-  const activeMainTab: MainTab =
-    route === 'swap'
-      ? 'swap'
-      : route === 'history'
-        ? 'history'
-        : route === 'explore'
-          ? 'explore'
-          : 'home'
+  const isRuleRoute = RULE_ROUTES.includes(route as Route)
 
   const showDeveloperBanner =
     developerMode &&
@@ -344,17 +357,39 @@ export function LatchRoot({ surface }: { surface: Surface }) {
       route === 'history')
 
   return (
-    <div className={['relative bg-bg text-fg', containerClass].join(' ')}>
+    <div
+      className={[
+        'relative text-fg',
+        // Redesigned screens use the new Figma background (#020202); others keep the theme token.
+        route === 'home' ||
+        route === 'history' ||
+        route === 'transactionDetail' ||
+        route === 'swap' ||
+        route === 'swapConfirm' ||
+        route === 'receive' ||
+        route === 'fund' ||
+        route === 'explore' ||
+        isMultisigRoute ||
+        isSignerRoute ||
+        isRuleRoute ||
+        (route === 'dappApproval' && dappRedesigned) ||
+        (route === 'send' && REDESIGNED_SEND_STEPS.has(sendStep))
+          ? 'bg-[#020202]'
+          : 'bg-bg',
+        containerClass,
+      ].join(' ')}
+    >
       <div
         className={[
           'relative flex h-full w-full min-h-0 flex-col',
-          surface === 'sidepanel' ? 'px-6 pt-4' : 'px-6 pt-3',
-          showMainBottomNav ? 'pb-0' : 'pb-6',
+          surface === 'sidepanel' ? 'px-6 pt-4 pb-6' : 'px-6 pt-3 pb-6',
         ].join(' ')}
       >
         {showDeveloperBanner ? (
           <p className="relative z-[60] -mx-6 mb-2 bg-[#222121] px-6 py-2 text-center text-sm text-[#FFAD00]">
-            Developer mode — testnet, funds have no value
+            {developerApiTarget === 'preview'
+              ? `Feature preview — ${previewApiHost ?? 'test backend'}, testnet`
+              : 'Developer mode — testnet, funds have no value'}
           </p>
         ) : null}
         {showTopHeader ? (
@@ -398,7 +433,7 @@ export function LatchRoot({ surface }: { surface: Surface }) {
         {page === 'main' || page === 'settings' ? (
           <>
             {loading && !routeKeepsUiMountedForWebauthn(route) ? (
-              <FullScreenLoaderOverlay
+              <LoadingScreen
                 label={loading}
                 description="Approve the request in your wallet when prompted."
                 onCancel={() => setLoading(null)}
@@ -436,6 +471,7 @@ export function LatchRoot({ surface }: { surface: Surface }) {
               registerClearPending={(clear) => {
                 clearDappPendingRef.current = clear
               }}
+              onRedesignedChange={setDappRedesigned}
             />
 
             {!loading && showOnboardingTabPrompt ? (
@@ -503,6 +539,39 @@ export function LatchRoot({ surface }: { surface: Surface }) {
               </div>
             ) : null}
 
+            {!loading && !showOnboardingTabPrompt && isRuleRoute ? (
+              <div
+                className={[
+                  routeContentMarginClass,
+                  'flex min-h-0 flex-1 flex-col animate-screenIn',
+                  flowHeightClass,
+                ].join(' ')}
+              >
+                {route === 'multisigSigners' ? (
+                  <MultisigSignersRouteViews
+                    activeAccount={activeAccount}
+                    accounts={accounts}
+                    onSetRoute={(r) => setRoute(r as Route)}
+                    onOpenProposal={(id) => {
+                      setMultisigDetailProposalId(id)
+                      setRoute('multisigProposalDetail')
+                    }}
+                    onRefreshAccounts={async () => {
+                      await refreshAccounts()
+                    }}
+                  />
+                ) : (
+                  <AccessRulesRouteViews
+                    route={route}
+                    surface={surface}
+                    activeAccount={activeAccount}
+                    portfolioRows={portfolioRows}
+                    onSetRoute={(r) => setRoute(r as Route)}
+                  />
+                )}
+              </div>
+            ) : null}
+
             <AccountRouteViews
               route={route}
               surface={surface}
@@ -531,12 +600,12 @@ export function LatchRoot({ surface }: { surface: Surface }) {
               >
                 <HomeScreen
                   accountName={activeAccountLabel}
+                  accountAddress={activeAccount?.smartAccountAddress}
                   onOpenSettings={() => setPage('settings')}
-                  onOpenExplore={() => setRoute('explore')}
                   onOpenHistory={() => setRoute('history')}
                   recentActivity={recentActivityItems}
                   totalBalanceUsd={totalBalanceUsd}
-                  balanceChangePercent="0.00%"
+                  balanceChange24h={balanceChange24h}
                   showPendingMultisigDot={hasPendingMultisigProposals}
                   onOpenSwap={activeAccount?.mode === 'multisig' ? () => {} : openSwapFromNav}
                   swapDisabled={activeAccount?.mode === 'multisig'}
@@ -544,9 +613,8 @@ export function LatchRoot({ surface }: { surface: Surface }) {
                   onOpenReceive={() => setRoute('receive')}
                   onOpenFund={() => setRoute('fund')}
                   onSelectActivity={(it) => {
-                    const c = activeAccount?.smartAccountAddress ?? ''
                     setTransactionDetailReturnRoute('home')
-                    setTransactionDetail(buildTransactionDetail(it, c, networkLabel))
+                    setTransactionDetail(buildTransactionDetail(it, networkLabel))
                     setRoute('transactionDetail')
                   }}
                 />
@@ -574,6 +642,7 @@ export function LatchRoot({ surface }: { surface: Surface }) {
                           name: storedAccountLabel(account, index),
                           address: account.smartAccountAddress,
                           mode: account.mode,
+                          coOwnerCount: account.multisigMembersSnapshot?.length,
                         }))}
                         activeAccountId={activeAccountId}
                         biometricsEnabled={false}
@@ -634,11 +703,27 @@ export function LatchRoot({ surface }: { surface: Surface }) {
                           setPage('main')
                           setRoute('multisigWallets')
                         }}
+                        onOpenExplore={() => {
+                          setPage('main')
+                          setRoute('explore')
+                        }}
+                        onOpenHistory={() => {
+                          setPage('main')
+                          setRoute('history')
+                        }}
                         onOpenAccountSigners={
                           activeAccount?.mode === 'passkey'
                             ? () => {
                                 setPage('main')
                                 setRoute('accountSigners')
+                              }
+                            : undefined
+                        }
+                        onOpenAccessRules={
+                          contextRulesEnabled()
+                            ? () => {
+                                setPage('main')
+                                setRoute('accessRules')
                               }
                             : undefined
                         }
@@ -654,7 +739,11 @@ export function LatchRoot({ surface }: { surface: Surface }) {
                           activeAccount?.mode === 'multisig' ? multisigPendingCount : 0
                         }
                         networkLabel={networkLabel}
+                        recentRecipients={recentRecipients}
+                        knownNamesByAddress={ownWalletNames}
                         developerModeEnabled={developerMode}
+                        developerApiTarget={developerApiTarget}
+                        previewApiHost={previewApiHost}
                         onDeveloperModeApplied={async () => {
                           try {
                             await refreshDeployment()
@@ -734,11 +823,9 @@ export function LatchRoot({ surface }: { surface: Surface }) {
                   loading={historyLoading}
                   error={historyError}
                   onBack={() => setRoute('home')}
-                  onRefresh={() => void loadHistory({ force: true })}
                   onSelectItem={(it) => {
-                    const c = activeAccount?.smartAccountAddress ?? ''
                     setTransactionDetailReturnRoute('history')
-                    setTransactionDetail(buildTransactionDetail(it, c, networkLabel))
+                    setTransactionDetail(buildTransactionDetail(it, networkLabel))
                     setRoute('transactionDetail')
                   }}
                 />
@@ -787,6 +874,7 @@ export function LatchRoot({ surface }: { surface: Surface }) {
               portfolioRows={portfolioRows}
               portfolioLoading={portfolioLoading}
               portfolioError={portfolioError}
+              historyItems={recentActivityItems}
               routeContentMarginClass={routeContentMarginClass}
               flowHeightClass={flowHeightClass}
               loading={loading}
@@ -794,6 +882,7 @@ export function LatchRoot({ surface }: { surface: Surface }) {
               onLoadPortfolio={() => void loadPortfolio()}
               onLoadMultisigProposals={() => void loadMultisigProposals()}
               onSetMultisigDetailProposalId={setMultisigDetailProposalId}
+              onSendStepChange={setSendStep}
               registerOpenSend={(open) => {
                 openSendRef.current = open
               }}
@@ -806,12 +895,9 @@ export function LatchRoot({ surface }: { surface: Surface }) {
                   flowHeightClass,
                 ].join(' ')}
               >
-                <ReceiveFlow
-                  smartAccountAddress={activeAccount?.smartAccountAddress || ''}
-                  portfolioRows={portfolioRows}
-                  portfolioLoading={portfolioLoading}
-                  portfolioError={portfolioError}
-                  onBackToHome={() => setRoute('home')}
+                <ReceiveScreen
+                  address={activeAccount?.smartAccountAddress || ''}
+                  onBack={() => setRoute('home')}
                 />
               </div>
             ) : null}
@@ -861,53 +947,38 @@ export function LatchRoot({ surface }: { surface: Surface }) {
         ) : null}
       </div>
 
-      {showMainBottomNav ? (
-        <MainBottomNav active={activeMainTab} onSelect={handleMainTabSelect} />
-      ) : null}
-
-      {showAccountsHydrateOverlay ? (
+      {/* One element for both phases so the entrance doesn't replay between them. */}
+      {showAccountsHydrateOverlay || showHomeLoadingOverlay ? (
         <div className="absolute inset-0 z-40">
           <HomeLoadingOverlay />
         </div>
       ) : null}
 
       {accountsLoadError && accounts.length === 0 ? (
-        <div className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-4 bg-[#121212]/90 px-8 text-center">
-          <p className="text-[16px] font-semibold text-[#fbfbfb]">{accountsLoadError}</p>
-          <button
-            type="button"
-            className="flex h-12 items-center justify-center rounded-full bg-[#FFAD00] px-6 text-[15px] font-bold text-black"
-            onClick={() => void retryLoadAccounts()}
-          >
-            Try again
-          </button>
-        </div>
-      ) : null}
-
-      {showHomeLoadingOverlay ? (
         <div className="absolute inset-0 z-40">
-          <HomeLoadingOverlay />
+          <LoadingBackdrop>
+            <p className="text-center text-[16px] font-medium leading-6 text-white">
+              {accountsLoadError}
+            </p>
+            <button
+              type="button"
+              className="mt-4 flex h-12 items-center justify-center rounded-full bg-white px-6 text-[16px] font-medium leading-6 text-[#111]"
+              onClick={() => void retryLoadAccounts()}
+            >
+              Try again
+            </button>
+          </LoadingBackdrop>
         </div>
       ) : null}
 
       {showSwapCatalogLoadingOverlay ? (
-        <div
-          className="absolute inset-0 z-40"
-          role="status"
-          aria-live="polite"
-          aria-label="Loading tokens"
-        >
+        <div className="absolute inset-0 z-40">
           <SwapCatalogLoadingOverlay />
         </div>
       ) : null}
 
       {showSwapLoadingOverlay ? (
-        <div
-          className="absolute inset-0 z-50"
-          role="status"
-          aria-live="polite"
-          aria-label="Swapping"
-        >
+        <div className="absolute inset-0 z-50">
           <SwapTransactionLoadingOverlay />
         </div>
       ) : null}

@@ -1,21 +1,23 @@
+import { Fingerprint, Trash2 } from 'lucide-react'
+
 import type { AccountSignerRecord } from '@latch/types'
 
-import biometricsIconUrl from 'url:../../../../../assets/icons/biometrics.svg'
+import { FLOW_CARD_CLASS, FlowIconDisc } from '../../../components/page/flowUi'
 
 /** Credential ids are long base64url strings; show just enough to tell two apart. */
 function truncateCredentialId(credentialId: string): string {
   if (credentialId.length <= 14) return credentialId
-  return `${credentialId.slice(0, 8)}…${credentialId.slice(-4)}`
+  return `${credentialId.slice(0, 4)}…${credentialId.slice(-4)}`
 }
 
 function badgeFor(signer: AccountSignerRecord): { label: string; className: string } {
   if (signer.status === 'pending') {
-    return { label: 'Setup incomplete', className: 'bg-[rgba(255,173,0,0.08)] text-primary' }
+    return { label: 'Setup incomplete', className: 'bg-[rgba(255,173,0,0.12)] text-[#ffad00]' }
   }
   if (signer.role === 'primary') {
-    return { label: 'This device', className: 'bg-[rgba(255,173,0,0.08)] text-primary' }
+    return { label: 'This device', className: 'bg-[rgba(118,177,1,0.16)] text-[#8bb101]' }
   }
-  return { label: 'Backup', className: 'bg-[rgba(62,233,107,0.08)] text-[#3ee96b]' }
+  return { label: 'Backup', className: 'bg-[rgba(241,246,225,0.08)] text-[#a09f9f]' }
 }
 
 export function AccountSignerRow({
@@ -33,54 +35,50 @@ export function AccountSignerRow({
   const label = signer.label?.trim() || (signer.role === 'primary' ? 'Wallet passkey' : 'Passkey')
 
   return (
-    <div className="flex w-full items-center gap-2 rounded-[14px] bg-[#2a2928] p-3">
-      <div className="flex min-w-0 flex-1 items-center gap-2">
-        <div className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-lg bg-[#1e1e1e] p-1">
-          <img src={biometricsIconUrl} alt="" className="h-5 w-5 object-contain" />
-        </div>
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <div className="flex min-w-0 items-center gap-1">
-            <span className="truncate text-base font-semibold leading-[1.31] tracking-[-0.16px] text-[#fcfcfc]">
-              {label}
+    <div className={`${FLOW_CARD_CLASS} flex flex-col gap-3 px-4 py-[14px]`}>
+      <div className="flex w-full items-center gap-3">
+        <FlowIconDisc icon={Fingerprint} />
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="truncate text-[16px] font-medium leading-6 text-white" title={label}>
+            {label}
+          </span>
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="min-w-0 truncate font-mono text-[12px] leading-5 text-[#706f6f]">
+              {truncateCredentialId(signer.credentialId)}
             </span>
             <span
               className={[
-                'shrink-0 rounded-lg px-2 py-1 text-xs font-medium',
+                'shrink-0 whitespace-nowrap rounded-full px-2 text-[12px] font-medium leading-5',
                 badge.className,
               ].join(' ')}
             >
               {badge.label}
             </span>
           </div>
-          <span className="truncate font-mono text-xs text-[#b3b3b3]">
-            {truncateCredentialId(signer.credentialId)}
-          </span>
         </div>
-      </div>
-
-      <div className="flex shrink-0 items-center gap-3">
-        {onFinishSetup ? (
-          <button
-            type="button"
-            onClick={onFinishSetup}
-            disabled={busy}
-            className="shrink-0 text-xs font-medium text-primary disabled:opacity-50"
-          >
-            Finish setup
-          </button>
-        ) : null}
         {onRemove ? (
           <button
             type="button"
             onClick={onRemove}
             disabled={busy}
             aria-label={`Remove ${label}`}
-            className="shrink-0 text-xs font-medium text-[#b3b3b3] transition-colors hover:text-[#ea471e] disabled:opacity-50"
+            className="inline-flex size-6 shrink-0 items-center justify-center text-[#706f6f] transition-colors hover:text-[#ea471e] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Remove
+            <Trash2 className="size-4" strokeWidth={1.5} aria-hidden />
           </button>
         ) : null}
       </div>
+
+      {onFinishSetup ? (
+        <button
+          type="button"
+          onClick={onFinishSetup}
+          disabled={busy}
+          className="flex h-10 w-full items-center justify-center rounded-[100px] bg-[#1a1a1a] text-[14px] font-medium leading-[22px] text-white disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          Finish setup
+        </button>
+      ) : null}
     </div>
   )
 }

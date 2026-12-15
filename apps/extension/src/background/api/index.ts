@@ -17,6 +17,15 @@ export {
   removeAccountSigner,
   confirmRemoveAccountSigner,
 } from './accountSigners'
+export {
+  listContextRules,
+  buildSession,
+  buildAllowance,
+  buildAllowanceLimit,
+  buildExtendRule,
+  buildRevokeRule,
+  confirmRuleChange,
+} from './contextRules'
 export { getBackendAccounts, setBackendActiveAccount } from './accounts'
 export { clearLatchApiSession } from './webauthnSession'
 export {

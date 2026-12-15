@@ -9,6 +9,7 @@ function stellarExpertTxUrl(hash: string, network: Network): string {
   return `https://stellar.expert/explorer/${net}/tx/${encodeURIComponent(hash)}`
 }
 
+/** Text button under "Back to Home" (Figma 908:20050). */
 export function SendViewTransactionLink({
   hash,
   network = 'testnet',
@@ -25,7 +26,7 @@ export function SendViewTransactionLink({
         onView?.()
         window.open(stellarExpertTxUrl(hash, network), '_blank', 'noopener,noreferrer')
       }}
-      className="text-[12px] font-normal leading-[1.34] tracking-[-0.24px] text-[#ffad00]"
+      className="flex h-12 w-full shrink-0 items-center justify-center gap-2 rounded-[100px] px-6 py-3 text-[16px] font-medium leading-6 text-white"
     >
       View Transaction
     </button>

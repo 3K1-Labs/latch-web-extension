@@ -30,6 +30,35 @@ export function computeTotalBalanceUsd(
   return any ? formatUsdFloor(sum) : null
 }
 
+/**
+ * Portfolio value change over 24h from each priced token's `change24h` (percent).
+ * Previous value per token = value / (1 + change24h / 100). Unpriced rows are skipped.
+ */
+export function computePortfolioChange24h(
+  rows: { amount: string; code: string }[],
+  pricesByCodeUpper: Record<string, { priceUsd: number; change24h: number } | undefined>
+): { changeUsd: string; changePercent: string } | null {
+  let now = 0
+  let prev = 0
+  let any = false
+  for (const row of rows) {
+    const price = pricesByCodeUpper[row.code.toUpperCase()]
+    if (!price) continue
+    const n = parseFloat(row.amount)
+    if (!Number.isFinite(n)) continue
+    const factor = 1 + (Number.isFinite(price.change24h) ? price.change24h : 0) / 100
+    if (factor <= 0) continue
+    const value = n * price.priceUsd
+    now += value
+    prev += value / factor
+    any = true
+  }
+  if (!any) return null
+  const changeUsd = now - prev
+  const changePercent = prev > 0 ? (changeUsd / prev) * 100 : 0
+  return { changeUsd: changeUsd.toFixed(2), changePercent: changePercent.toFixed(2) }
+}
+
 export function formatUsdDisplay(usd: string | null): string {
   if (usd == null) return '—'
   return `$${usd}`

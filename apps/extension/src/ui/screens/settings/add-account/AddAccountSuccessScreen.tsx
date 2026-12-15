@@ -1,66 +1,52 @@
-import importSuccessUrl from 'url:../../../../../assets/onboarding/web/import-success.svg'
+import type { Network } from '@latch/types'
 
-import { AddAccountBackHeader } from './AddAccountBackHeader'
+import { ResultLayout, ResultPrimaryButton } from '../../../components/ResultLayout'
+import { SuccessMascot } from '../../../components/ResultMascots'
+import { SendViewTransactionLink } from '../../send/SendViewTransactionLink'
 
-function ViewMyAccountsButton({ onClick }: { onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="relative flex h-12 w-full items-center justify-center overflow-hidden rounded-[32px] border border-[#f0a300] px-5 py-3 text-[16px] font-semibold leading-[1.31] tracking-[-0.16px] text-[#121212] shadow-[0px_12px_13.1px_-8px_rgba(246,139,7,0.1)]"
-    >
-      <span
-        aria-hidden
-        className="pointer-events-none absolute inset-0 rounded-[32px] bg-[#ffad00]"
-      />
-      <span className="relative whitespace-nowrap">View My Accounts</span>
-      <span
-        aria-hidden
-        className="pointer-events-none absolute inset-0 rounded-[32px] shadow-[inset_0px_2px_4px_0px_rgba(255,255,255,0.26)]"
-      />
-    </button>
-  )
-}
+/** The deployment that created the account, when the API reports its hash. */
+export type CreatedAccountTx = { hash: string; network: Network }
 
+/** Account Created! (Figma 932:29217). "View Transaction" needs a deployment hash to link to. */
 export function AddAccountSuccessScreen({
+  surface,
   accountName,
+  tx,
   onBack,
-  onViewAccounts,
+  onBackToHome,
 }: {
+  surface: 'popup' | 'sidepanel'
   accountName: string
+  tx: CreatedAccountTx | null
   onBack: () => void
-  onViewAccounts: () => void
+  onBackToHome: () => void
 }) {
   return (
-    <div className="flex h-full w-full min-h-0 flex-col gap-4">
-      <AddAccountBackHeader onBack={onBack} />
-
-      <div className="flex min-h-0 flex-1 flex-col justify-between">
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5">
-          <div className="flex w-full flex-col items-center gap-[30px]">
-            <img
-              src={importSuccessUrl}
-              alt=""
-              className="h-[208.801px] w-[232.001px] shrink-0"
-              width={232}
-              height={209}
-              draggable={false}
-            />
-            <div className="flex w-full flex-col items-center gap-3 text-center">
-              <h1 className="text-[22px] font-medium leading-[1.32] tracking-[-0.44px] text-[#fcfcfc]">
-                Account Created!
-              </h1>
-              <p className="text-[16px] font-normal leading-[1.36] tracking-[-0.32px] text-[#b3b3b3]">
-                <span className="font-bold text-[#fcfcfc]">{accountName}</span>
-                <span className="text-[#fcfcfc]"> </span>
-                has been successfully set up and is now your active account.
-              </p>
-            </div>
+    <div
+      className={[
+        'flex h-full w-full min-h-0 flex-col bg-[#020202] px-6 pb-6',
+        surface === 'sidepanel' ? 'pt-8' : 'pt-7',
+      ].join(' ')}
+    >
+      <ResultLayout
+        mascot={<SuccessMascot />}
+        title="Account Created!"
+        textGapClass="gap-[2.469px]"
+        message={
+          <p className="w-[303px] max-w-full break-words text-[18px] font-medium leading-[26px] text-[#706f6f]">
+            {accountName} has been successfully set up and is now your active account.
+          </p>
+        }
+        onBack={onBack}
+        onClose={onBackToHome}
+        footerPaddingClass="pb-2 pt-4"
+        footer={
+          <div className="flex w-full flex-col gap-[15px]">
+            <ResultPrimaryButton label="Back to Home" onClick={onBackToHome} />
+            {tx ? <SendViewTransactionLink hash={tx.hash} network={tx.network} /> : null}
           </div>
-        </div>
-
-        <ViewMyAccountsButton onClick={onViewAccounts} />
-      </div>
+        }
+      />
     </div>
   )
 }

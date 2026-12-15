@@ -2,13 +2,18 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import type {
   BackgroundMessage,
+  DappApproveSessionRequest,
   ListPendingDappRequestsResponse,
   PendingDappRequest,
+  RequestSessionResponse,
   StoredAccount,
 } from '@latch/types'
 
 import { GrantAccessScreen } from '../screens/dapp/GrantAccessScreen'
 import { ExternalSignReviewScreen } from '../screens/dapp/ExternalSignReviewScreen'
+import { GrantSessionScreen } from '../screens/dapp/GrantSessionScreen'
+import { ruleErrorMessage } from '../rules/ruleErrors'
+import { isKnownSessionContract } from './knownSessionContracts'
 import { friendlyError, logLatchError, sendToBackground } from '../lib/backgroundClient'
 import { clearPendingWalletOutcome, writePendingWalletOutcome } from '../../lib/walletOutcome'
 import { openOnboardingTab } from '../onboarding/openOnboardingTab'
@@ -26,6 +31,7 @@ export function DappRouteViews({
   onSetError,
   onResetOnboardingTabOpened,
   registerClearPending,
+  onRedesignedChange,
 }: {
   route: Route | string
   surface: Surface
@@ -38,6 +44,8 @@ export function DappRouteViews({
   onSetError: (v: string | null) => void
   onResetOnboardingTabOpened: () => void
   registerClearPending?: (clear: () => void) => void
+  /** The request on screen uses the redesigned layout (page background #020202). */
+  onRedesignedChange?: (redesigned: boolean) => void
 }) {
   const [pendingDappRequests, setPendingDappRequests] = useState<PendingDappRequest[]>([])
   const [dappBusy, setDappBusy] = useState(false)
@@ -50,6 +58,11 @@ export function DappRouteViews({
   useLayoutEffect(() => {
     registerClearPending?.(() => setPendingDappRequests([]))
   }, [registerClearPending])
+
+  const firstKind = pendingDappRequests[0]?.kind
+  useEffect(() => {
+    onRedesignedChange?.(route === 'dappApproval' && firstKind === 'sessionGrant')
+  }, [route, firstKind, onRedesignedChange])
 
   async function loadPendingDapp() {
     const res = await sendToBackground<unknown, ListPendingDappRequestsResponse>({
@@ -152,6 +165,34 @@ export function DappRouteViews({
     return () => window.removeEventListener('pagehide', dismissPendingOnClose)
   }, [])
 
+  /**
+   * Approve a session request. The background signs the stored request (never a copy from here),
+   * so a popup closed by the passkey window doesn't lose it; the site gets the result by polling.
+   */
+  async function approveSession(req: PendingDappRequest) {
+    setDappBusy(true)
+    setDappError(null)
+    setDappProgressLabel('Granting…')
+    try {
+      const res = await sendToBackground<DappApproveSessionRequest, RequestSessionResponse>(
+        { type: 'DAPP_APPROVE_SESSION', payload: { requestId: req.id, surface } },
+        // Passkey + submit + confirm.
+        300_000
+      )
+      if (!res.ok) {
+        setDappError(ruleErrorMessage(res.error, 'Could not grant this session.'))
+        return
+      }
+      await loadPendingDapp()
+      if (pendingDappRequestsRef.current.length <= 1) onSetRoute('home')
+    } catch (e) {
+      setDappError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setDappBusy(false)
+      setDappProgressLabel(null)
+    }
+  }
+
   async function confirmExternalSign(req: PendingDappRequest) {
     if (!req.prepared || !activeAccount) return
     if (req.localReview?.confirmBlocked) return
@@ -246,6 +287,37 @@ export function DappRouteViews({
             void resolvePendingDapp(req, false).catch((e) =>
               setDappError(e instanceof Error ? e.message : String(e))
             )
+          }}
+        />
+      ) : pendingDappRequests[0]?.kind === 'sessionGrant' &&
+        pendingDappRequests[0].sessionRequest ? (
+        <GrantSessionScreen
+          origin={pendingDappRequests[0].origin}
+          request={pendingDappRequests[0].sessionRequest}
+          smartAccountAddress={
+            pendingDappRequests[0].sessionAccountAddress ??
+            activeAccount?.smartAccountAddress ??
+            '—'
+          }
+          knownContract={isKnownSessionContract(
+            dappNetwork,
+            pendingDappRequests[0].sessionRequest.targetContract
+          )}
+          busy={dappBusy || pendingDappRequests[0].status === 'signing'}
+          progressLabel={dappProgressLabel}
+          error={dappError}
+          onApprove={() => {
+            const req = pendingDappRequests[0]
+            if (!req) return
+            void approveSession(req)
+          }}
+          onReject={() => {
+            const req = pendingDappRequests[0]
+            if (!req) return
+            void resolvePendingDapp(req, false, {
+              errorCode: 'user_rejected',
+              errorMessage: 'User rejected',
+            }).catch((e) => setDappError(e instanceof Error ? e.message : String(e)))
           }}
         />
       ) : pendingDappRequests[0] ? (

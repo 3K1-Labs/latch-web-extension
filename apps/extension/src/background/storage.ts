@@ -1,6 +1,8 @@
 import type {
   AccountMode,
   AccountSignerRecord,
+  PendingRuleConfirm,
+  DappSessionGrantRecord,
   DappPermission,
   GetAccountsResponse,
   MultisigDraftMeta,
@@ -37,6 +39,8 @@ const STORAGE_KEYS = {
    */
   dappDisconnectedOrigins: 'latch.dappDisconnectedOrigins',
   pendingDappRequests: 'latch.pendingDappRequests',
+  /** Per-account card color + avatar photo (UI preference; see `ui/lib/accountCustomization.ts`). */
+  accountCustomization: 'latch.accountCustomization',
   multisigPendingInvites: 'latch.multisigPendingInvites',
   multisigDraftMeta: 'latch.multisigDraftMeta',
   multisigProposalsBannerDismissed: 'latch.multisigProposalsBannerDismissed',
@@ -65,6 +69,11 @@ const STORAGE_KEYS = {
   developerMode: 'latch.developerMode',
   /** Last successful latch-api response while developer mode is on. Not account data. */
   developerModeLastOkAt: 'latch.developerModeLastOkAt',
+  /**
+   * Which testnet latch-api developer mode talks to: the regular staging deployment, or the
+   * feature-preview deployment (`PLASMO_PUBLIC_LATCH_PREVIEW_API_URL`). Not namespaced.
+   */
+  developerApiTarget: 'latch.developerApiTarget',
   /** Set once un-namespaced account state has been copied into the dev namespace. */
   envStorageMigrated: 'latch.env.storageMigrated',
 } as const
@@ -78,10 +87,19 @@ const ENV_SUFFIX = {
   setupStateByNetwork: 'setupState.byNetwork',
   removedAccounts: 'removedAccounts.byNetwork',
   accountSigners: 'accountSigners.byNetwork',
+  /** Context-rule changes that landed on chain but still await `/rules/confirm`. */
+  pendingRuleConfirms: 'pendingRuleConfirms.byNetwork',
+  dappSessionGrants: 'dappSessionGrants.byNetwork',
   multisigPendingInvites: 'multisigPendingInvites',
   multisigDraftMeta: 'multisigDraftMeta',
   multisigProposalsBannerDismissed: 'multisigProposalsBannerDismissed',
   mnemonicVault: 'mnemonicVault.v1',
+  /**
+   * Last name the user gave each wallet, by network then smart-account address.
+   * Survives `DELETE_ACCOUNT` (removal is local; re-adding the wallet gets its
+   * name back) and is wiped with everything else on `LOGOUT`.
+   */
+  accountLabels: 'accountLabels.byNetwork',
 } as const
 
 export function envStorageKey(env: StorageEnv, suffix: string): string {
@@ -339,6 +357,49 @@ export async function patchAccountSmartAccountAddress(args: {
   return next
 }
 
+type AccountLabelsByNetwork = Partial<Record<Network, Record<string, string>>>
+
+async function readRememberedAccountLabels(network: Network): Promise<Record<string, string>> {
+  await ensureAccountsPartitionMigrated()
+  const key = await scopedKey(ENV_SUFFIX.accountLabels)
+  const res = await chrome.storage.local.get([key])
+  return ((res[key] as AccountLabelsByNetwork | undefined) ?? {})[network] ?? {}
+}
+
+/** Remember (or forget, with an empty label) the name of a wallet on this install. */
+async function rememberAccountLabel(
+  network: Network,
+  smartAccountAddress: string | undefined,
+  label: string | undefined
+): Promise<void> {
+  const addr = smartAccountAddress?.trim()
+  if (!addr) return
+  await ensureAccountsPartitionMigrated()
+  const key = await scopedKey(ENV_SUFFIX.accountLabels)
+  const res = await chrome.storage.local.get([key])
+  const byNetwork = (res[key] as AccountLabelsByNetwork | undefined) ?? {}
+  const current = { ...(byNetwork[network] ?? {}) }
+  const name = label?.trim()
+  if (name) {
+    if (current[addr] === name) return
+    current[addr] = name
+  } else {
+    if (!(addr in current)) return
+    delete current[addr]
+  }
+  await chrome.storage.local.set({ [key]: { ...byNetwork, [network]: current } })
+}
+
+/** Name this install last saw for a wallet, if any (e.g. before it was removed). */
+export async function rememberedAccountLabel(
+  smartAccountAddress: string | undefined
+): Promise<string | undefined> {
+  const addr = smartAccountAddress?.trim()
+  if (!addr) return undefined
+  const labels = await readRememberedAccountLabels(await liveNetwork())
+  return labels[addr]?.trim() || undefined
+}
+
 export async function createAccount(params: {
   mode: AccountMode
   smartAccountAddress: string
@@ -346,6 +407,12 @@ export async function createAccount(params: {
   passkeyCredentialId?: string
   passkeyKeyDataHex?: string
   label?: string
+  /**
+   * Name to use only when the wallet has none yet: an existing local label, then
+   * the one this install remembers for the address, win over it. Login and
+   * registration pass the passkey's own name here.
+   */
+  fallbackLabel?: string
   multisigThreshold?: number
   multisigMemberId?: string
   multisigBackendAccountId?: string
@@ -414,7 +481,14 @@ export async function createAccount(params: {
     }
   }
 
-  return await upsertAccount({
+  const label =
+    params.label?.trim() ||
+    existing?.label?.trim() ||
+    (await rememberedAccountLabel(params.smartAccountAddress)) ||
+    params.fallbackLabel?.trim() ||
+    undefined
+
+  const saved = await upsertAccount({
     id: existing?.id,
     createdAt: existing?.createdAt,
     mode: params.mode,
@@ -435,7 +509,7 @@ export async function createAccount(params: {
     gAddress: params.gAddress,
     passkeyCredentialId,
     passkeyKeyDataHex,
-    label: params.label ?? existing?.label,
+    label,
     multisigThreshold: params.multisigThreshold ?? existing?.multisigThreshold,
     multisigMemberId: params.multisigMemberId ?? existing?.multisigMemberId,
     multisigBackendAccountId: params.multisigBackendAccountId ?? existing?.multisigBackendAccountId,
@@ -445,6 +519,9 @@ export async function createAccount(params: {
     multisigAccountSaltHex: params.multisigAccountSaltHex ?? existing?.multisigAccountSaltHex,
     multisigMembersSnapshot: params.multisigMembersSnapshot ?? existing?.multisigMembersSnapshot,
   })
+  if (label)
+    await rememberAccountLabel(await liveNetwork(), saved.account.smartAccountAddress, label)
+  return saved
 }
 
 export async function createMultisigAccount(params: {
@@ -660,6 +737,113 @@ async function writeAccountSignersMap(
   })
 }
 
+type PendingRuleConfirmsByNetwork = Partial<
+  Record<Network, Record<string, PendingRuleConfirm | undefined>>
+>
+
+async function readPendingRuleConfirms(): Promise<{
+  key: string
+  byNetwork: PendingRuleConfirmsByNetwork
+}> {
+  await ensureAccountsPartitionMigrated()
+  const key = await scopedKey(ENV_SUFFIX.pendingRuleConfirms)
+  const res = await chrome.storage.local.get([key])
+  return { key, byNetwork: (res[key] as PendingRuleConfirmsByNetwork | undefined) ?? {} }
+}
+
+/** A rule change on `smartAccountAddress` that landed but whose confirm has not finished. */
+export async function getPendingRuleConfirm(
+  smartAccountAddress: string
+): Promise<PendingRuleConfirm | undefined> {
+  const addr = smartAccountAddress.trim()
+  if (!addr) return undefined
+  const { byNetwork } = await readPendingRuleConfirms()
+  return byNetwork[await liveNetwork()]?.[addr]
+}
+
+export async function setPendingRuleConfirm(record: PendingRuleConfirm): Promise<void> {
+  const addr = record.smartAccountAddress.trim()
+  if (!addr) return
+  const network = await liveNetwork()
+  const { key, byNetwork } = await readPendingRuleConfirms()
+  await chrome.storage.local.set({
+    [key]: { ...byNetwork, [network]: { ...(byNetwork[network] ?? {}), [addr]: record } },
+  })
+}
+
+export async function clearPendingRuleConfirm(smartAccountAddress: string): Promise<void> {
+  const addr = smartAccountAddress.trim()
+  const network = await liveNetwork()
+  const { key, byNetwork } = await readPendingRuleConfirms()
+  const forNetwork = { ...(byNetwork[network] ?? {}) }
+  if (!(addr in forNetwork)) return
+  delete forNetwork[addr]
+  await chrome.storage.local.set({ [key]: { ...byNetwork, [network]: forNetwork } })
+}
+
+type DappSessionGrantsByNetwork = Partial<Record<Network, DappSessionGrantRecord[]>>
+
+async function readDappSessionGrants(): Promise<{
+  key: string
+  byNetwork: DappSessionGrantsByNetwork
+}> {
+  await ensureAccountsPartitionMigrated()
+  const key = await scopedKey(ENV_SUFFIX.dappSessionGrants)
+  const res = await chrome.storage.local.get([key])
+  return { key, byNetwork: (res[key] as DappSessionGrantsByNetwork | undefined) ?? {} }
+}
+
+/** Sessions dApps got through `requestSession` on the active network (expired ones dropped). */
+export async function getDappSessionGrants(now = Date.now()): Promise<DappSessionGrantRecord[]> {
+  const { byNetwork } = await readDappSessionGrants()
+  return (byNetwork[await liveNetwork()] ?? []).filter((g) => g.expiresAt > now)
+}
+
+/** Remember a granted session; replaces any record for the same account + rule id. */
+export async function upsertDappSessionGrant(record: DappSessionGrantRecord): Promise<void> {
+  const network = await liveNetwork()
+  const { key, byNetwork } = await readDappSessionGrants()
+  const now = Date.now()
+  const rest = (byNetwork[network] ?? []).filter(
+    (g) =>
+      g.expiresAt > now &&
+      !(g.smartAccountAddress === record.smartAccountAddress && g.ruleId === record.ruleId)
+  )
+  await chrome.storage.local.set({ [key]: { ...byNetwork, [network]: [...rest, record] } })
+}
+
+/** Update the expiry of a granted session (after Extend). No-op when it isn't a dApp grant. */
+export async function updateDappSessionGrantExpiry(
+  smartAccountAddress: string,
+  ruleId: number,
+  expiresAt: number
+): Promise<void> {
+  const network = await liveNetwork()
+  const { key, byNetwork } = await readDappSessionGrants()
+  const list = byNetwork[network] ?? []
+  if (!list.some((g) => g.smartAccountAddress === smartAccountAddress && g.ruleId === ruleId))
+    return
+  const next = list.map((g) =>
+    g.smartAccountAddress === smartAccountAddress && g.ruleId === ruleId ? { ...g, expiresAt } : g
+  )
+  await chrome.storage.local.set({ [key]: { ...byNetwork, [network]: next } })
+}
+
+/** Forget a granted session (after Revoke). */
+export async function removeDappSessionGrant(
+  smartAccountAddress: string,
+  ruleId: number
+): Promise<void> {
+  const network = await liveNetwork()
+  const { key, byNetwork } = await readDappSessionGrants()
+  const list = byNetwork[network] ?? []
+  const next = list.filter(
+    (g) => !(g.smartAccountAddress === smartAccountAddress && g.ruleId === ruleId)
+  )
+  if (next.length === list.length) return
+  await chrome.storage.local.set({ [key]: { ...byNetwork, [network]: next } })
+}
+
 /** Backup signers this install attached to `smartAccountAddress` (active network). */
 export async function getAccountSignerRecords(
   smartAccountAddress: string
@@ -765,6 +949,8 @@ export async function renameAccount(args: { accountId: string; label?: string })
     a.id === args.accountId ? { ...a, label: args.label } : a
   )
   await writeAccountsBucket(network, nextAccounts, activeAccountId)
+  const renamed = nextAccounts.find((a) => a.id === args.accountId)
+  if (renamed) await rememberAccountLabel(network, renamed.smartAccountAddress, args.label)
 }
 
 export async function getSetupStateForNetwork(network: Network): Promise<string | undefined> {
@@ -883,14 +1069,18 @@ export async function clearSession() {
     envStorageKey(env, ENV_SUFFIX.setupStateByNetwork),
     envStorageKey(env, ENV_SUFFIX.removedAccounts),
     envStorageKey(env, ENV_SUFFIX.accountSigners),
+    envStorageKey(env, ENV_SUFFIX.pendingRuleConfirms),
+    envStorageKey(env, ENV_SUFFIX.dappSessionGrants),
     envStorageKey(env, ENV_SUFFIX.multisigPendingInvites),
     envStorageKey(env, ENV_SUFFIX.multisigDraftMeta),
     envStorageKey(env, ENV_SUFFIX.multisigProposalsBannerDismissed),
     envStorageKey(env, ENV_SUFFIX.mnemonicVault),
+    envStorageKey(env, ENV_SUFFIX.accountLabels),
     STORAGE_KEYS.legacyAccountPublicKey,
     STORAGE_KEYS.dappPermissions,
     STORAGE_KEYS.dappDisconnectedOrigins,
     STORAGE_KEYS.pendingDappRequests,
+    STORAGE_KEYS.accountCustomization,
   ])
 }
 
@@ -906,6 +1096,17 @@ export async function getDeveloperMode(): Promise<boolean> {
 
 export async function setDeveloperMode(enabled: boolean): Promise<void> {
   await chrome.storage.local.set({ [STORAGE_KEYS.developerMode]: enabled })
+}
+
+export type DeveloperApiTarget = 'staging' | 'preview'
+
+export async function getDeveloperApiTarget(): Promise<DeveloperApiTarget> {
+  const res = await chrome.storage.local.get([STORAGE_KEYS.developerApiTarget])
+  return res[STORAGE_KEYS.developerApiTarget] === 'preview' ? 'preview' : 'staging'
+}
+
+export async function setDeveloperApiTarget(target: DeveloperApiTarget): Promise<void> {
+  await chrome.storage.local.set({ [STORAGE_KEYS.developerApiTarget]: target })
 }
 
 export async function getDeveloperModeLastOkAt(): Promise<number | undefined> {

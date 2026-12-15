@@ -1,16 +1,19 @@
 import React from 'react'
 
-import fundIconUrl from 'url:../../../../../assets/home/icon-fund.svg'
-import receiveIconUrl from 'url:../../../../../assets/home/icon-receive.svg'
-import sendIconUrl from 'url:../../../../../assets/home/icon-send.svg'
-import swapIconUrl from 'url:../../../../../assets/home/icon-swap-action.svg'
+import fundIconUrl from 'url:../../../../../assets/home/action-fund.svg'
+import receiveIconUrl from 'url:../../../../../assets/home/action-receive.svg'
+import sendIconUrl from 'url:../../../../../assets/home/action-send.svg'
+import swapIconUrl from 'url:../../../../../assets/home/action-swap.svg'
 
 type Action = {
   label: string
   iconUrl: string
   onClick?: () => void
+  disabled?: boolean
+  title?: string
 }
 
+/** Fund / Send / Receive / Swap row (Figma 895:22460). */
 export function HomeActionButtons({
   onFund,
   onSend,
@@ -32,47 +35,30 @@ export function HomeActionButtons({
       label: 'Swap',
       iconUrl: swapIconUrl,
       onClick: swapDisabled ? undefined : onSwap,
+      disabled: swapDisabled,
+      title: swapDisabled ? 'Swap not available for multisig wallets yet' : undefined,
     },
   ]
 
   return (
-    <div className="flex w-full items-center justify-between self-stretch">
-      {actions.map((action) => {
-        const disabled = action.label === 'Swap' && swapDisabled
-        return (
-          <button
-            key={action.label}
-            type="button"
-            disabled={disabled}
-            onClick={action.onClick}
-            className={[
-              'flex w-[70.6px] shrink-0 flex-col items-center gap-2',
-              disabled ? 'cursor-not-allowed opacity-40' : '',
-            ].join(' ')}
-            title={disabled ? 'Swap not available for multisig wallets yet' : undefined}
-          >
-            <span className="flex size-16 shrink-0 items-center justify-center rounded-[36px] bg-[rgb(var(--latch-surface-2))]">
-              {action.label === 'Fund' ? (
-                <span className="relative size-6 shrink-0">
-                  <span className="absolute inset-[18.75%] flex items-center justify-center">
-                    <img
-                      src={action.iconUrl}
-                      alt=""
-                      className="block size-full object-contain"
-                      aria-hidden
-                    />
-                  </span>
-                </span>
-              ) : (
-                <img src={action.iconUrl} alt="" className="size-6 shrink-0" aria-hidden />
-              )}
-            </span>
-            <span className="w-full text-center text-sm font-normal leading-[1.34] tracking-[-0.28px] text-muted">
-              {action.label}
-            </span>
-          </button>
-        )
-      })}
+    <div className="flex w-full items-center justify-between">
+      {actions.map((action) => (
+        <button
+          key={action.label}
+          type="button"
+          disabled={action.disabled}
+          onClick={action.onClick}
+          title={action.title}
+          className="flex w-[66px] shrink-0 flex-col items-center gap-[9px] disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <span className="flex size-16 shrink-0 items-center justify-center overflow-clip rounded-full border border-solid border-[#1a1a1a] bg-[#0f0f0f]">
+            <img src={action.iconUrl} alt="" className="block size-8 shrink-0" aria-hidden />
+          </span>
+          <span className="whitespace-nowrap text-center text-[14px] font-medium leading-[22px] text-[#706f6f]">
+            {action.label}
+          </span>
+        </button>
+      ))}
     </div>
   )
 }

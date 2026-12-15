@@ -50,14 +50,9 @@ describe('formatFundError', () => {
     expect(msg).not.toMatch(/deploying the smart account/i)
   })
 
-  it('explains moonpay_unsigned_url', () => {
-    expect(formatFundError({ code: 'moonpay_unsigned_url', message: 'missing signature' })).toMatch(
-      /missing signature/
+  it('explains moonpay_missing_widget_url', () => {
+    expect(formatFundError({ code: 'moonpay_missing_widget_url', message: '' })).toMatch(
+      /did not return a MoonPay link/
     )
-  })
-
-  it('explains transak_missing_widget_url', () => {
-    expect(formatFundError({ code: 'transak_missing_widget_url' })).toMatch(/Transak/i)
-    expect(formatFundError({ code: 'transak_missing_widget_url' })).toMatch(/widget_url/)
   })
 })

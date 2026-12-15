@@ -10,8 +10,11 @@
  */
 
 import type {
+  DappSessionGrant,
   Network,
   OpenSignRequestParams,
+  RequestSessionParams,
+  RequestSessionResponse,
   Sep0043GetAddressResponse,
   Sep0043GetNetworkResponse,
   Sep0043SignTransactionOptions,
@@ -53,6 +56,16 @@ export interface LatchSDK {
   getNetworkDetails(): Promise<Sep0043GetNetworkResponse>
 
   /**
+   * Ask the user for a session: this site's own key may call `allowedFns` on `targetContract`
+   * until it expires. The site keeps the private key, signs with `context_rule_ids = [ruleId]`,
+   * and submits and pays its own fees (Latch refuses to pay for them).
+   */
+  requestSession(params: RequestSessionParams): Promise<RequestSessionResponse>
+
+  /** Sessions this site was granted on the active network (remembered by the extension). */
+  getSessions(): Promise<DappSessionGrant[]>
+
+  /**
    * Revoke Latch access for the current origin. The next `getPublicKey()` /
    * `getAddress()` prompts the user again. Accounts and other origins are
    * untouched, and Latch emits no event — clear your own session state.
@@ -78,6 +91,8 @@ declare global {
       getNetwork(): Promise<Network>
       getAddress(): Promise<Sep0043GetAddressResponse>
       getNetworkDetails(): Promise<Sep0043GetNetworkResponse>
+      requestSession?(params: RequestSessionParams): Promise<RequestSessionResponse>
+      getSessions?(): Promise<DappSessionGrant[]>
       disconnect?(): Promise<void>
       on?(
         event: LatchProviderEventName,
@@ -131,6 +146,18 @@ export function getLatchSDK(): LatchSDK {
     async getNetworkDetails() {
       return await requireLatch().getNetworkDetails()
     },
+    async requestSession(params: RequestSessionParams) {
+      const latch = requireLatch()
+      if (!latch.requestSession) {
+        throw new Error('This Latch version does not support sessions')
+      }
+      return await latch.requestSession(params)
+    },
+    async getSessions() {
+      const latch = requireLatch()
+      if (!latch.getSessions) return []
+      return await latch.getSessions()
+    },
     async disconnect() {
       const latch = requireLatch()
       // Older extension builds have no disconnect; treat teardown as a no-op.
@@ -170,8 +197,11 @@ export {
 export type { StellarWalletsKitModule, WalletKitNetworkOptions } from './stellar-wallets-kit.js'
 
 export type {
+  DappSessionGrant,
   Network,
   OpenSignRequestParams,
+  RequestSessionParams,
+  RequestSessionResponse,
   Sep0043GetAddressResponse,
   Sep0043GetNetworkResponse,
   Sep0043SignTransactionOptions,

@@ -50,7 +50,47 @@ export function mapTransactionToHistoryItem(
     createdAt: row.createdAt,
     from: row.from,
     to: row.to,
+    direction: row.direction,
   }
+}
+
+/**
+ * History reports a swap as two rows with the same tx hash (the asset paid out and the
+ * asset received). Pair them into one item so the UI shows a single swap entry.
+ * Unpaired swap rows and all other kinds pass through unchanged, in order.
+ */
+export function pairSwapLegs(items: HistoryItemVm[]): HistoryItemVm[] {
+  const legsByHash = new Map<string, HistoryItemVm[]>()
+  for (const it of items) {
+    if (it.kind !== 'swap' || !it.transactionHash) continue
+    const legs = legsByHash.get(it.transactionHash) ?? []
+    legs.push(it)
+    legsByHash.set(it.transactionHash, legs)
+  }
+
+  const out: HistoryItemVm[] = []
+  const emitted = new Set<string>()
+  for (const it of items) {
+    const legs =
+      it.kind === 'swap' && it.transactionHash ? legsByHash.get(it.transactionHash) : null
+    const paid = legs?.find((l) => l.direction === 'sent')
+    const received = legs?.find((l) => l.direction === 'received')
+    if (!legs || !paid || !received) {
+      out.push(it)
+      continue
+    }
+    if (emitted.has(it.transactionHash)) continue
+    emitted.add(it.transactionHash)
+    out.push({
+      ...received,
+      id: `swap:${it.transactionHash}`,
+      status: paid.status === 'pending' || received.status === 'pending' ? 'pending' : 'completed',
+      from: paid.from,
+      to: received.to,
+      swap: { paid, received },
+    })
+  }
+  return out
 }
 
 export function groupHistoryItems(items: HistoryItemVm[]): HistorySectionVm[] {
@@ -67,25 +107,30 @@ export function groupHistoryItems(items: HistoryItemVm[]): HistorySectionVm[] {
   }))
 }
 
+const usd2 = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+/** Detail view of a history item: only fields the history row really has. */
 export function buildTransactionDetail(
   item: HistoryItemVm,
-  cAddress: string,
   networkLabel: string
 ): import('../types/transaction-detail').TransactionDetailVm {
+  // amountLabel is "+650.00 XLM": drop the sign, then the trailing code.
+  let amount = item.amountLabel.replace(/^[+-]\s*/, '').trim()
+  const suffix = ` ${item.assetCode}`
+  if (amount.endsWith(suffix)) amount = amount.slice(0, -suffix.length).trim()
+  const usd = item.amountUsd ? parseFloat(item.amountUsd.replace(/[^0-9.-]/g, '')) : NaN
   return {
     id: item.id,
     transactionHash: item.transactionHash,
     assetCode: item.assetCode,
     iconUrl: item.iconUrl,
-    amountUsd: item.amountUsd ?? item.amountLabel,
+    amount,
+    amountUsd: Number.isFinite(usd) ? `$${usd2.format(Math.abs(usd))}` : null,
     status: item.status,
     createdAt: item.createdAt,
     from: item.from,
     to: item.to,
-    networkFee: '—',
-    blockNumber: '—',
     networkLabel,
-    stepTimes: ['~~', '~~', '~~'],
   }
 }
 

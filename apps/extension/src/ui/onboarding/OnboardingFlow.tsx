@@ -1,14 +1,15 @@
 import { useState } from 'react'
 
 import { OnboardingAnimatedCard } from './OnboardingAnimatedCard'
-import { OnboardingConfirmPasswordCard } from './OnboardingConfirmPasswordCard'
 import { OnboardingCreateAccountCard } from './OnboardingCreateAccountCard'
 import { OnboardingCreatePasskeyCard } from './OnboardingCreatePasskeyCard'
 import { OnboardingHaveWalletCard, type ImportMethod } from './OnboardingHaveWalletCard'
 import { OnboardingImportFailedCard } from './OnboardingImportFailedCard'
 import { OnboardingImportRecoveryPhraseCard } from './OnboardingImportRecoveryPhraseCard'
 import { OnboardingImportSuccessCard } from './OnboardingImportSuccessCard'
+import { OnboardingPasskeyAuthFailedCard } from './OnboardingPasskeyAuthFailedCard'
 import { OnboardingPasskeyAuthSuccessCard } from './OnboardingPasskeyAuthSuccessCard'
+import { OnboardingPasskeyFailedCard } from './OnboardingPasskeyFailedCard'
 import { OnboardingPasskeySuccessCard } from './OnboardingPasskeySuccessCard'
 import { OnboardingUseExistingPasskeyCard } from './OnboardingUseExistingPasskeyCard'
 import { OnboardingSetPasswordCard } from './OnboardingSetPasswordCard'
@@ -23,14 +24,15 @@ type OnboardingStep =
   | 'createAccount'
   | 'createPasskey'
   | 'passkeySuccess'
+  | 'passkeyFailed'
   | 'haveWallet'
   | 'importRecoveryPhrase'
   | 'setPassword'
-  | 'confirmPassword'
   | 'importSuccess'
   | 'importFailed'
   | 'useExistingPasskey'
   | 'passkeyAuthSuccess'
+  | 'passkeyAuthFailed'
 
 export function OnboardingFlow() {
   const [step, setStep] = useState<OnboardingStep>('welcome')
@@ -55,10 +57,7 @@ export function OnboardingFlow() {
       ) : null}
 
       {step === 'createAccount' ? (
-        <OnboardingCreateAccountCard
-          onClose={goWelcome}
-          onCreateWithPasskey={() => setStep('createPasskey')}
-        />
+        <OnboardingCreateAccountCard onCreateWithPasskey={() => setStep('createPasskey')} />
       ) : null}
 
       {step === 'createPasskey' ? (
@@ -67,19 +66,20 @@ export function OnboardingFlow() {
           prefetchError={passkey.prefetchError}
           actionError={passkey.actionError}
           busy={passkey.busy}
-          onClose={() => setStep('createAccount')}
           onGoBack={() => setStep('createAccount')}
           onCreatePasskey={() => {
-            void passkey.createPasskey().then(() => {
-              setStep('passkeySuccess')
-            })
+            void passkey.createPasskey().then(
+              () => setStep('passkeySuccess'),
+              () => setStep('passkeyFailed')
+            )
           }}
         />
       ) : null}
 
       {step === 'passkeySuccess' ? (
         <OnboardingPasskeySuccessCard
-          onClose={() => {
+          // The wallet already exists, so Back can't undo it — it leaves onboarding like the old Close did.
+          onBack={() => {
             void openWalletAfterOnboarding()
           }}
           onGoToDashboard={() => {
@@ -88,12 +88,18 @@ export function OnboardingFlow() {
         />
       ) : null}
 
+      {step === 'passkeyFailed' ? (
+        <OnboardingPasskeyFailedCard
+          onBack={() => setStep('createAccount')}
+          onRetry={() => setStep('createPasskey')}
+        />
+      ) : null}
+
       {step === 'haveWallet' ? (
         <OnboardingHaveWalletCard
           selected={importMethod}
           onSelect={setImportMethod}
           onBack={goWelcome}
-          onClose={goWelcome}
           onContinue={() => {
             if (importMethod === 'seedPhrase') {
               setStep('importRecoveryPhrase')
@@ -112,7 +118,6 @@ export function OnboardingFlow() {
           isValidPhrase={seedImport.isValidPhrase}
           verifying={seedImport.verifying}
           onBack={() => setStep('haveWallet')}
-          onClose={goWelcome}
           onImportWallet={() => {
             void seedImport.verifyPhrase().then((ok) => {
               if (ok) {
@@ -129,27 +134,11 @@ export function OnboardingFlow() {
         <OnboardingSetPasswordCard
           password={seedImport.password}
           onPasswordChange={seedImport.setPassword}
-          onBack={() => setStep('importRecoveryPhrase')}
-          onClose={goWelcome}
-          onContinue={() => {
-            seedImport.setConfirmPassword('')
-            setStep('confirmPassword')
-          }}
-        />
-      ) : null}
-
-      {step === 'confirmPassword' ? (
-        <OnboardingConfirmPasswordCard
-          password={seedImport.confirmPassword}
-          onPasswordChange={seedImport.setConfirmPassword}
-          onBack={() => setStep('setPassword')}
-          onClose={goWelcome}
+          confirmPassword={seedImport.confirmPassword}
+          onConfirmPasswordChange={seedImport.setConfirmPassword}
           busy={seedImport.importing}
+          onBack={() => setStep('importRecoveryPhrase')}
           onContinue={() => {
-            if (seedImport.confirmPassword !== seedImport.password) {
-              setStep('importFailed')
-              return
-            }
             void seedImport.importWallet().then((ok) => {
               setStep(ok ? 'importSuccess' : 'importFailed')
             })
@@ -159,6 +148,10 @@ export function OnboardingFlow() {
 
       {step === 'importSuccess' ? (
         <OnboardingImportSuccessCard
+          // The wallet is already saved, so Back leaves onboarding like Go to Dashboard.
+          onBack={() => {
+            void openWalletAfterOnboarding()
+          }}
           onGoToDashboard={() => {
             void openWalletAfterOnboarding()
           }}
@@ -167,9 +160,14 @@ export function OnboardingFlow() {
 
       {step === 'importFailed' ? (
         <OnboardingImportFailedCard
-          onClose={goWelcome}
-          onTryAgain={() => {
+          onBack={() => {
             seedImport.reset()
+            setStep('haveWallet')
+          }}
+          onRetry={() => {
+            // Keep the 12 words so the user doesn't retype them; only the passwords are cleared.
+            seedImport.setPassword('')
+            seedImport.setConfirmPassword('')
             setImportMethod('seedPhrase')
             setStep('importRecoveryPhrase')
           }}
@@ -184,18 +182,30 @@ export function OnboardingFlow() {
           busy={passkeyAuth.busy}
           onGoBack={() => setStep('haveWallet')}
           onAuthenticate={() => {
-            void passkeyAuth.authenticate().then(() => {
-              setStep('passkeyAuthSuccess')
-            })
+            void passkeyAuth.authenticate().then(
+              () => setStep('passkeyAuthSuccess'),
+              () => setStep('passkeyAuthFailed')
+            )
           }}
         />
       ) : null}
 
       {step === 'passkeyAuthSuccess' ? (
         <OnboardingPasskeyAuthSuccessCard
+          // Signed in already, so Back leaves onboarding like Go to Dashboard.
+          onBack={() => {
+            void openWalletAfterOnboarding()
+          }}
           onGoToDashboard={() => {
             void openWalletAfterOnboarding()
           }}
+        />
+      ) : null}
+
+      {step === 'passkeyAuthFailed' ? (
+        <OnboardingPasskeyAuthFailedCard
+          onBack={() => setStep('haveWallet')}
+          onRetry={() => setStep('useExistingPasskey')}
         />
       ) : null}
     </OnboardingAnimatedCard>

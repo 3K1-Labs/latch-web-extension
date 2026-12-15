@@ -6,6 +6,7 @@
 import {
   LATCH_PASSKEY_BRIDGE_RESULT,
   passkeyBridgeResultStorageKey,
+  type PasskeyBridgeArgs,
   type PasskeyBridgeStoredResult,
 } from '../../background/webauthn/passkeyBridge'
 import { friendlyError, sendToBackground } from '../lib/backgroundClient'
@@ -14,23 +15,13 @@ export {
   LATCH_PASSKEY_BRIDGE_RESULT,
   passkeyBridgeResultStorageKey,
   passkeyBridgeStorageKey,
+  type PasskeyBridgeArgs,
   type PasskeyBridgeStoredPayload,
   type PasskeyBridgeStoredResult,
 } from '../../background/webauthn/passkeyBridge'
 
-export async function openPasskeyBridgeAndWait(args: {
-  mode: 'registration' | 'authentication'
-  optionsJSON: unknown
-  timeoutMs?: number
-}): Promise<unknown> {
-  const res = await sendToBackground<
-    {
-      mode: 'registration' | 'authentication'
-      optionsJSON: unknown
-      timeoutMs?: number
-    },
-    unknown
-  >(
+export async function openPasskeyBridgeAndWait(args: PasskeyBridgeArgs): Promise<unknown> {
+  const res = await sendToBackground<PasskeyBridgeArgs, unknown>(
     {
       type: 'RUN_PASSKEY_BRIDGE',
       payload: args,

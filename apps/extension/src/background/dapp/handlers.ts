@@ -1,8 +1,11 @@
 import type {
   BackgroundMessage,
+  DappApproveSessionRequest,
+  DappGetSessionsResponse,
   DappOpenSignRequestPayload,
   DappPollRequestResultRequest,
   DappPollRequestResultResponse,
+  DappRequestSessionPayload,
   DappSignTransactionRequest,
   ExternalSignResult,
   GetDappPermissionsRequest,
@@ -20,6 +23,7 @@ import type { RuntimeSender } from '../messageSource'
 import {
   parseDappOpenSignRequestPayload,
   parseDappPollRequestResultPayload,
+  parseDappRequestSessionPayload,
   parseDappSignTransactionPayload,
   parseOriginOnlyPayload,
   PublicDappPayloadError,
@@ -53,6 +57,11 @@ import {
   resolveDappRequestDecision,
 } from './approvalSession'
 import { getDappRequest, listLiveDappRequests } from './requestState'
+import {
+  approveDappSessionRequest,
+  dappSessionsForOrigin,
+  enqueueDappSessionRequest,
+} from './sessionGrant'
 
 /**
  * Chrome-attested origin for content-script dapp messages. Rejects when the
@@ -213,7 +222,56 @@ export async function tryHandleDappMessage(
         return true
       }
 
+      if (record.kind === 'sessionGrant') {
+        if (!record.sessionResult) {
+          throw new BackendError('Approved without a session result', {
+            status: 500,
+            code: 'error',
+          })
+        }
+        const data: DappPollRequestResultResponse = {
+          status: 'approved',
+          session: record.sessionResult,
+        }
+        sendResponse(ok(data))
+        return true
+      }
+
       throw new BackendError('Unsupported request kind', { status: 400, code: 'error' })
+    }
+
+    case 'DAPP_REQUEST_SESSION': {
+      let req: DappRequestSessionPayload
+      try {
+        req = parseDappRequestSessionPayload(message.payload)
+      } catch (e) {
+        rethrowPayloadValidation(e)
+      }
+      const origin = trustedOriginForDappMessage(sender, req)
+      const data = await enqueueDappSessionRequest(origin, req.request)
+      sendResponse(ok(data))
+      return true
+    }
+
+    case 'DAPP_GET_SESSIONS': {
+      let req: GetDappPermissionsRequest
+      try {
+        req = parseOriginOnlyPayload(message.payload)
+      } catch (e) {
+        rethrowPayloadValidation(e)
+      }
+      const origin = trustedOriginForDappMessage(sender, req)
+      const data: DappGetSessionsResponse = { sessions: await dappSessionsForOrigin(origin) }
+      sendResponse(ok(data))
+      return true
+    }
+
+    case 'DAPP_APPROVE_SESSION': {
+      // Extension pages only: the content-script gate never allows this type.
+      const req = message.payload as DappApproveSessionRequest
+      const data = await approveDappSessionRequest(req.requestId)
+      sendResponse(ok(data))
+      return true
     }
 
     case 'PREPARE_EXTERNAL_SIGN': {

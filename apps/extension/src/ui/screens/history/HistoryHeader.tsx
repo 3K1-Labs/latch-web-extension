@@ -1,19 +1,33 @@
 import React from 'react'
-import { ChevronLeft } from 'lucide-react'
 
-export function HistoryHeader({ onBack }: { onBack: () => void }) {
+import backIconUrl from 'url:../../../../assets/history/icon-back.svg'
+
+/** Back button (Figma 897:31683) + centered title (897:31686; detail page 908:17709). */
+export function HistoryHeader({
+  onBack,
+  title = 'Transaction History',
+}: {
+  onBack: () => void
+  title?: string
+}) {
   return (
-    <div className="flex items-center justify-between">
+    <div className="relative flex h-10 w-full items-center">
       <button
         type="button"
         onClick={onBack}
-        className="grid h-9 w-9 place-items-center text-fg/80 hover:text-fg"
+        className="relative size-10 shrink-0 overflow-clip rounded-[40px] border-2 border-solid border-[#1a1a1a] bg-[#1a1a1a] shadow-[-1px_8px_12px_0px_rgba(177,177,177,0.12)]"
         aria-label="Back"
       >
-        <ChevronLeft className="h-[18px] w-[18px]" strokeWidth={2} aria-hidden />
+        <img
+          src={backIconUrl}
+          alt=""
+          className="absolute left-1/2 top-1/2 block size-5 -translate-x-1/2 -translate-y-1/2"
+          aria-hidden
+        />
       </button>
-      <div className="text-base font-extrabold">History</div>
-      <div className="w-9" />
+      <h1 className="pointer-events-none absolute left-1/2 top-[7px] -translate-x-1/2 whitespace-nowrap text-center text-[18px] font-medium leading-[26px] text-white">
+        {title}
+      </h1>
     </div>
   )
 }

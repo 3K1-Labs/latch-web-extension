@@ -1,6 +1,6 @@
 import React from 'react'
 
-import { FullScreenLoaderOverlay } from '../../components/FullScreenLoaderOverlay'
+import { LoadingScreen } from '../../components/LoadingScreen'
 import { truncateMiddle } from '../../lib/sendAddress'
 import { formatSummaryAmountLine } from './SendSummaryHero'
 
@@ -19,7 +19,5 @@ export function SendTransactionLoadingOverlay({
   const addressLabel = `{${truncateMiddle(recipientAddress, 6, 4)}}`
   const recipient = recipientName?.trim() ? `${recipientName.trim()} ${addressLabel}` : addressLabel
 
-  return (
-    <FullScreenLoaderOverlay label="Sending..." description={`${amountLabel} to ${recipient}`} />
-  )
+  return <LoadingScreen label="Sending..." description={`${amountLabel} to ${recipient}`} />
 }

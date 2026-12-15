@@ -19,7 +19,62 @@ export function passkeyBridgeResultStorageKey(ticket: string): string {
 export type PasskeyBridgeStoredPayload = {
   mode: 'registration' | 'authentication'
   optionsJSON: unknown
+  /** Name of the wallet this prompt is for, shown in the bridge window. */
+  accountLabel?: string
   createdAt: number
+}
+
+export type PasskeyBridgeArgs = {
+  mode: 'registration' | 'authentication'
+  optionsJSON: unknown
+  /**
+   * Login only ("use existing passkey"): the OS sheet may list every Latch passkey.
+   * Everything else — signing, approve, verify — must name the active wallet's
+   * credential in `allowCredentials` so the right passkey is offered directly.
+   */
+  discoverable?: boolean
+  accountLabel?: string
+  timeoutMs?: number
+}
+
+/** Thrown when an authentication prompt would list every passkey instead of the active one. */
+export const UNPINNED_PASSKEY_MESSAGE =
+  'Latch could not tell which passkey to use for this wallet. Switch to the wallet you want and try again.'
+
+function hasPinnedCredential(optionsJSON: unknown): boolean {
+  let o: unknown = optionsJSON
+  if (typeof o === 'string') {
+    try {
+      o = JSON.parse(o)
+    } catch {
+      return false
+    }
+  }
+  if (!o || typeof o !== 'object') return false
+  const allow = (o as { allowCredentials?: unknown }).allowCredentials
+  return (
+    Array.isArray(allow) &&
+    allow.length > 0 &&
+    allow.every(
+      (c) =>
+        !!c &&
+        typeof c === 'object' &&
+        typeof (c as { id?: unknown }).id === 'string' &&
+        (c as { id: string }).id.trim() !== ''
+    )
+  )
+}
+
+/**
+ * Every non-login authentication must be pinned to a credential. Without
+ * `allowCredentials` the browser shows every passkey for the RP and the user has
+ * to hunt for the right one (and can pick the wrong wallet).
+ */
+export function assertPasskeyPromptPinned(
+  args: Pick<PasskeyBridgeArgs, 'mode' | 'optionsJSON' | 'discoverable'>
+): void {
+  if (args.mode !== 'authentication' || args.discoverable) return
+  if (!hasPinnedCredential(args.optionsJSON)) throw new Error(UNPINNED_PASSKEY_MESSAGE)
 }
 
 export type PasskeyBridgeStoredResult = {
@@ -38,14 +93,11 @@ function settleFromResult(
   else reject(new Error(result.error ?? 'Passkey was cancelled or failed.'))
 }
 
-export async function runPasskeyBridgeAndWait(args: {
-  mode: 'registration' | 'authentication'
-  optionsJSON: unknown
-  timeoutMs?: number
-}): Promise<unknown> {
+export async function runPasskeyBridgeAndWait(args: PasskeyBridgeArgs): Promise<unknown> {
   if (typeof chrome === 'undefined' || !chrome.windows?.create || !chrome.storage?.session) {
     throw new Error('Passkey bridge requires Chrome extension APIs.')
   }
+  assertPasskeyPromptPinned(args)
 
   const ticket = crypto.randomUUID()
   const key = passkeyBridgeStorageKey(ticket)
@@ -60,6 +112,7 @@ export async function runPasskeyBridgeAndWait(args: {
   const payload: PasskeyBridgeStoredPayload = {
     mode: args.mode,
     optionsJSON: args.optionsJSON,
+    ...(args.accountLabel?.trim() ? { accountLabel: args.accountLabel.trim() } : {}),
     createdAt: Date.now(),
   }
 
@@ -81,6 +134,7 @@ export async function runPasskeyBridgeAndWait(args: {
     const cleanup = () => {
       chrome.runtime.onMessage.removeListener(onMsg)
       chrome.storage.onChanged.removeListener(onStorage)
+      chrome.windows.onRemoved?.removeListener(onWindowRemoved)
       void chrome.storage.session.remove([key, resultKey]).catch(() => {})
       closeBridgeWindow()
     }
@@ -122,8 +176,24 @@ export async function runPasskeyBridgeAndWait(args: {
       finish(() => settleFromResult(result, resolve, reject))
     }
 
+    // Closing the bridge window without finishing is a cancel; don't make the
+    // wallet wait out the full timeout. A result published just before close wins.
+    const onWindowRemoved = (windowId: number) => {
+      if (settled || windowId !== bridgeWindowId) return
+      bridgeWindowId = undefined
+      void chrome.storage.session
+        .get(resultKey)
+        .then((bag) => bag[resultKey] as PasskeyBridgeStoredResult | undefined)
+        .catch(() => undefined)
+        .then((existing) => {
+          if (existing) finish(() => settleFromResult(existing, resolve, reject))
+          else finish(() => reject(new Error('Passkey was cancelled.')))
+        })
+    }
+
     chrome.runtime.onMessage.addListener(onMsg)
     chrome.storage.onChanged.addListener(onStorage)
+    chrome.windows.onRemoved?.addListener(onWindowRemoved)
 
     void chrome.storage.session.get(resultKey).then((bag) => {
       const existing = bag[resultKey] as PasskeyBridgeStoredResult | undefined

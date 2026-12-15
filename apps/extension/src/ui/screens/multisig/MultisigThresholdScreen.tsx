@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react'
+import { UsersRound } from 'lucide-react'
 
-import { OnboardingPrimaryButton } from '../../onboarding/components/OnboardingCardButtons'
-import { OnboardingSmallEmblem } from '../../onboarding/components/OnboardingSmallEmblem'
-
-import { MultisigBackHeader } from './MultisigBackHeader'
+import { OnboardingPillButton } from '../../onboarding/components/OnboardingPillButton'
+import { AddAccountMethodRow } from '../settings/add-account/AddAccountMethodRow'
+import { FlowPage } from '../../components/page/FlowPage'
 
 export function MultisigThresholdScreen({
   memberCount,
@@ -22,48 +22,30 @@ export function MultisigThresholdScreen({
   const options = useMemo(() => Array.from({ length: max }, (_, i) => i + 1), [max])
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col gap-6">
-      <MultisigBackHeader onBack={onBack} />
-      <div className="flex w-full shrink-0 flex-col items-center gap-2">
-        <OnboardingSmallEmblem />
-        <div className="flex w-full flex-col gap-2 text-center">
-          <h1 className="text-[22px] font-medium leading-[1.32] tracking-[-0.44px] text-[#fcfcfc]">
-            Signature threshold
-          </h1>
-          <p className="text-[18px] font-normal leading-[1.36] tracking-[-0.36px] text-[#b3b3b3]">
-            How many owners must approve each transaction?
-          </p>
-        </div>
+    <FlowPage
+      title="Signature Threshold"
+      intro="How many owners must approve each transaction?"
+      onBack={onBack}
+      footer={
+        <OnboardingPillButton onClick={() => onContinue(threshold)}>Continue</OnboardingPillButton>
+      }
+    >
+      <div
+        role="radiogroup"
+        aria-label="Signature threshold"
+        className="flex w-full shrink-0 flex-col gap-3"
+      >
+        {options.map((n) => (
+          <AddAccountMethodRow
+            key={n}
+            icon={UsersRound}
+            title={`${n} of ${memberCount}`}
+            description={`${n} approval${n === 1 ? '' : 's'} required`}
+            selected={threshold === n}
+            onSelect={() => setThreshold(n)}
+          />
+        ))}
       </div>
-
-      <div className="flex min-h-0 flex-1 flex-col justify-between">
-        <div className="flex flex-col gap-3">
-          {options.map((n) => (
-            <button
-              key={n}
-              type="button"
-              onClick={() => setThreshold(n)}
-              className={[
-                'flex w-full items-center justify-between rounded-[14px] border px-4 py-4 text-left',
-                threshold === n
-                  ? 'border-primary bg-[rgba(255,173,0,0.08)]'
-                  : 'border-[#383838] bg-[#2a2928]',
-              ].join(' ')}
-            >
-              <span className="text-base font-semibold text-[#fcfcfc]">
-                {n} of {memberCount}
-              </span>
-              {threshold === n ? (
-                <span className="text-xs font-medium text-primary">Selected</span>
-              ) : null}
-            </button>
-          ))}
-        </div>
-
-        <OnboardingPrimaryButton onClick={() => onContinue(threshold)}>
-          Continue
-        </OnboardingPrimaryButton>
-      </div>
-    </div>
+    </FlowPage>
   )
 }

@@ -13,6 +13,8 @@ export type WalletOutcomeKind =
   | 'multisigApprove'
   /** Adding or removing a backup passkey signer. */
   | 'accountSigners'
+  /** A session or allowance change (context rules). */
+  | 'accessRules'
 
 /**
  * `review_again`: nothing was signed (fee changed, build expired, or one-time setup finished).

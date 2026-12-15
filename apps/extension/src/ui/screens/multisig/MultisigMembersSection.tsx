@@ -1,11 +1,15 @@
 import React from 'react'
+import { Fingerprint, Trash2, UserRound } from 'lucide-react'
 
 import type { MultisigDraftMember } from '@latch/types'
 
-import myProfileIconUrl from 'url:../../../../assets/home/settings-my-profile.svg'
-import biometricsIconUrl from 'url:../../../../assets/icons/biometrics.svg'
-
 import { memberDisplayAddress, memberTypeLabel } from '../../lib/multisigMembers'
+import {
+  FLOW_CARD_CLASS,
+  FlowEmptyCard,
+  FlowIconDisc,
+  FlowSection,
+} from '../../components/page/flowUi'
 
 export function MultisigMemberRow({
   member,
@@ -19,42 +23,38 @@ export function MultisigMemberRow({
   const label = member.label ?? 'Owner'
   const address = memberDisplayAddress(member)
   const typeLabel = badge ?? memberTypeLabel(member.memberType)
-  const iconUrl = member.memberType === 'passkey' ? biometricsIconUrl : myProfileIconUrl
 
   return (
-    <div className="flex w-full items-center gap-2 rounded-[14px] bg-[#2a2928] p-3">
-      <div className="flex min-w-0 flex-1 items-center gap-2">
-        <div className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-lg bg-[#1e1e1e] p-1">
-          <img src={iconUrl} alt="" className="h-5 w-5 object-contain" />
+    <div className={`${FLOW_CARD_CLASS} flex items-center gap-3 px-4 py-[14px]`}>
+      <FlowIconDisc icon={member.memberType === 'passkey' ? Fingerprint : UserRound} />
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate text-[16px] font-medium leading-6 text-white">{label}</span>
+          <span
+            className={[
+              'shrink-0 rounded-full px-2 text-[12px] font-medium leading-5',
+              badge
+                ? 'bg-[rgba(118,177,1,0.16)] text-[#8bb101]'
+                : 'bg-[rgba(241,246,225,0.08)] text-[#a09f9f]',
+            ].join(' ')}
+          >
+            {typeLabel}
+          </span>
         </div>
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <div className="flex min-w-0 items-center gap-1">
-            <span className="truncate text-base font-semibold leading-[1.31] tracking-[-0.16px] text-[#fcfcfc]">
-              {label}
-            </span>
-            <span
-              className={[
-                'shrink-0 rounded-lg px-2 py-1 text-xs font-medium',
-                badge === 'You'
-                  ? 'bg-[rgba(255,173,0,0.08)] text-primary'
-                  : 'bg-[rgba(62,233,107,0.08)] text-[#3ee96b]',
-              ].join(' ')}
-            >
-              {typeLabel}
-            </span>
-          </div>
-          {address ? (
-            <span className="truncate font-mono text-xs text-[#b3b3b3]">{address}</span>
-          ) : null}
-        </div>
+        {address ? (
+          <span className="truncate text-[14px] font-normal leading-[22px] text-[#706f6f]">
+            {address}
+          </span>
+        ) : null}
       </div>
       {onRemove ? (
         <button
           type="button"
           onClick={onRemove}
-          className="shrink-0 text-xs font-medium text-[#b3b3b3] hover:text-[#fcfcfc]"
+          aria-label={`Remove ${label}`}
+          className="inline-flex size-6 shrink-0 items-center justify-center text-[#706f6f] transition-colors hover:text-[#ea471e]"
         >
-          Remove
+          <Trash2 className="size-4" strokeWidth={1.5} aria-hidden />
         </button>
       ) : null}
     </div>
@@ -63,36 +63,33 @@ export function MultisigMemberRow({
 
 export function MultisigMembersSection({
   title,
+  action,
   members,
   emptyLabel,
   youMemberId,
   onRemoveMember,
 }: {
   title: string
+  action?: React.ReactNode
   members: MultisigDraftMember[]
   emptyLabel?: string
   youMemberId?: string
   onRemoveMember?: (memberId: string) => void
 }) {
   return (
-    <section className="flex w-full flex-col gap-2">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-[#b3b3b3]">{title}</h2>
+    <FlowSection label={title} action={action}>
       {members.length === 0 ? (
-        <p className="rounded-[14px] bg-[#2a2928] p-4 text-sm text-[#b3b3b3]">
-          {emptyLabel ?? 'No owners added yet.'}
-        </p>
+        <FlowEmptyCard>{emptyLabel ?? 'No owners added yet.'}</FlowEmptyCard>
       ) : (
-        <div className="flex flex-col gap-2">
-          {members.map((member) => (
-            <MultisigMemberRow
-              key={member.id}
-              member={member}
-              badge={youMemberId && member.id === youMemberId ? 'You' : undefined}
-              onRemove={onRemoveMember ? () => onRemoveMember(member.id) : undefined}
-            />
-          ))}
-        </div>
+        members.map((member) => (
+          <MultisigMemberRow
+            key={member.id}
+            member={member}
+            badge={youMemberId && member.id === youMemberId ? 'You' : undefined}
+            onRemove={onRemoveMember ? () => onRemoveMember(member.id) : undefined}
+          />
+        ))
       )}
-    </section>
+    </FlowSection>
   )
 }

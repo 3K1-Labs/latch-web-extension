@@ -130,9 +130,19 @@ export async function resolveDappRequestDecision(
   return record
 }
 
+/**
+ * A session grant the background is signing must not be rejected by a closing window: the rule
+ * may already be on chain. Its job settles it.
+ */
+export function isSessionGrantInFlight(req: { kind?: string; status?: string }): boolean {
+  return req.kind === 'sessionGrant' && req.status === 'signing'
+}
+
 async function rejectAllPendingDappRequests(decision: ExternalSignDecision = { approved: false }) {
   const live = await listLiveDappRequests()
+  const keep = live.some(isSessionGrantInFlight)
   for (const pending of live) {
+    if (isSessionGrantInFlight(pending)) continue
     await resolveDappRequestDecision({
       requestId: pending.id,
       approved: decision.approved,
@@ -145,8 +155,9 @@ async function rejectAllPendingDappRequests(decision: ExternalSignDecision = { a
     })
   }
   inflightApprovals.clear()
-  // Also clear any leftover session rows (including terminal) so the queue is empty.
-  await clearAllDappRequests()
+  // Also clear any leftover session rows (including terminal) so the queue is empty — unless a
+  // session grant is still being signed (its row must survive for the dApp's poll).
+  if (!keep) await clearAllDappRequests()
 }
 
 async function closeApprovalWindowsForOrigin(origin: string): Promise<void> {
@@ -177,6 +188,7 @@ export async function rejectPendingDappRequestsForOrigin(origin: string): Promis
   const stored = await listLiveDappRequests()
   for (const pending of stored) {
     if (pending.origin !== origin) continue
+    if (isSessionGrantInFlight(pending)) continue
     const key = approvalKey(pending.origin, pending.kind)
     inflightApprovals.delete(key)
     await resolveDappRequestDecision({
@@ -290,6 +302,8 @@ export async function enqueueDappApproval(args: {
   prepared?: PendingDappRequest['prepared']
   localReview?: PendingDappRequest['localReview']
   source?: PendingDappRequest['source']
+  sessionRequest?: PendingDappRequest['sessionRequest']
+  sessionAccountAddress?: PendingDappRequest['sessionAccountAddress']
 }): Promise<{ requestId: string; decisionPromise: Promise<ExternalSignDecision> }> {
   if (args.kind === 'getPublicKey') {
     await assertDappConnectPromptAllowed(args.origin)
@@ -327,6 +341,8 @@ export async function enqueueDappApproval(args: {
     prepared: args.prepared,
     localReview: args.localReview,
     source: args.source,
+    sessionRequest: args.sessionRequest,
+    sessionAccountAddress: args.sessionAccountAddress,
   }
 
   const decisionPromise = waitForExternalSignDecision(requestId)

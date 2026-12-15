@@ -2,10 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type {
   AccountSignerRecord,
-  BackendWebauthnAuthenticationFinishResponse,
   CheckSignerProofRequest,
   CheckSignerProofResponse,
-  BackendWebauthnBeginResponse,
   ExecuteAddBackupSignerRequest,
   ExecuteAddBackupSignerResponse,
   ExecuteRemoveAccountSignerRequest,
@@ -19,18 +17,9 @@ import { consumePendingWalletOutcomeIf, writePendingWalletOutcome } from '../../
 import { sendToBackground } from '../lib/backgroundClient'
 import { AccountSignersScreen } from '../screens/settings/signers/AccountSignersScreen'
 import { ConfirmRemoveSignerModal } from '../screens/settings/signers/ConfirmRemoveSignerModal'
-import {
-  assertBeginOptionsRpIdMatchesCanonicalDomain,
-  prepareDiscoverableAuthenticationOptions,
-} from '../webauthn/passkey'
-import { runWebauthnCredential } from '../webauthn/runWebauthnCredential'
 import { AddBackupPasskeyFlow } from './AddBackupPasskeyFlow'
-import {
-  passkeyLoginMatchesAccount,
-  signerErrorMessage,
-  signerErrorNeedsReverify,
-  WRONG_WALLET_PASSKEY,
-} from './signerErrors'
+import { provePasskeyForAccount } from './provePasskey'
+import { signerErrorMessage, signerErrorNeedsReverify } from './signerErrors'
 
 export function AccountSignersRouteViews({
   route,
@@ -114,34 +103,14 @@ export function AccountSignersRouteViews({
   /**
    * Prove the active wallet's passkey for this session.
    *
-   * Discoverable login can return a different wallet. That does not count:
-   * signer changes must be proved by the passkey of the wallet on screen.
+   * The prompt is pinned to this wallet's own passkey; signer changes must be
+   * proved by the passkey of the wallet on screen.
    */
   const proveActiveSigner = useCallback(async () => {
     setBusyLabel('Verifying your passkey…')
     setError(null)
     try {
-      const begin = await sendToBackground<undefined, BackendWebauthnBeginResponse>({
-        type: 'PASSKEY_AUTH_BEGIN',
-        payload: undefined,
-      })
-      if (!begin.ok) throw new Error(signerErrorMessage(begin.error, 'Could not start passkey.'))
-
-      const optionsJSON = prepareDiscoverableAuthenticationOptions(begin.data?.options)
-      assertBeginOptionsRpIdMatchesCanonicalDomain(optionsJSON)
-      const assertion = await runWebauthnCredential(surface, 'authentication', optionsJSON)
-
-      const finish = await sendToBackground<
-        { response: unknown },
-        BackendWebauthnAuthenticationFinishResponse
-      >({
-        type: 'PASSKEY_AUTH_FINISH',
-        payload: { response: assertion },
-      })
-      if (!finish.ok) throw new Error(signerErrorMessage(finish.error, 'Could not verify passkey.'))
-      if (!passkeyLoginMatchesAccount(finish.data?.smartAccountAddress, smartAccountAddress)) {
-        throw new Error(WRONG_WALLET_PASSKEY)
-      }
+      await provePasskeyForAccount(surface, activeAccount)
 
       setNeedsReverify(false)
       const retry = retryAfterReverifyRef.current
@@ -151,7 +120,7 @@ export function AccountSignersRouteViews({
     } finally {
       setBusyLabel(null)
     }
-  }, [loadSigners, smartAccountAddress, surface])
+  }, [activeAccount, loadSigners, surface])
 
   const handleReverify = useCallback(() => {
     void proveActiveSigner().catch((e: unknown) => {

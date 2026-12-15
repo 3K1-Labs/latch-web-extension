@@ -1,71 +1,55 @@
-import emblemUrl from 'url:../../../assets/onboarding/web/latch-logo-emblem.svg'
-import closeIconUrl from 'url:../../../assets/onboarding/web/icon-close.svg'
+import controlsIconUrl from 'url:../../../assets/onboarding/web/create-account/icon-controls.svg'
+import passkeyIconUrl from 'url:../../../assets/onboarding/web/create-account/icon-passkey.svg'
+import recoveryIconUrl from 'url:../../../assets/onboarding/web/create-account/icon-recovery.svg'
 
+import { OnboardingCardLogo } from './components/OnboardingCardLogo'
+import { OnboardingFeatureRow } from './components/OnboardingFeatureRow'
+import { OnboardingPillButton } from './components/OnboardingPillButton'
+
+const FEATURES = [
+  {
+    iconSrc: passkeyIconUrl,
+    title: 'Passkey Authentication',
+    description:
+      'Create your wallet and approve transactions with your fingerprint, face, or device PIN. No seed phrase to write down or remember.',
+  },
+  {
+    iconSrc: recoveryIconUrl,
+    title: 'Account Recovery',
+    description:
+      'Set up supported backup signers or recovery options so you have another way into your account if you lose access to your primary signer.',
+  },
+  {
+    iconSrc: controlsIconUrl,
+    title: 'Programmable Controls',
+    description:
+      'Set spending limits, define what apps can do, and give permissions an expiry. Your account follows your rules.',
+  },
+]
+
+/** Figma `Desktop - 135` card (1433:16433) — 420×706. */
 export function OnboardingCreateAccountCard({
-  onClose,
   onCreateWithPasskey,
 }: {
-  onClose: () => void
   onCreateWithPasskey: () => void
 }) {
   return (
-    <div className="flex h-[600px] w-[420px] flex-col gap-2 rounded-[24px] bg-[#1c1c1c] p-6 shadow-[-5px_6px_7.7px_rgba(9,9,9,0.3)]">
-      <div className="flex shrink-0 justify-end">
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close"
-          className="flex size-5 items-center justify-center"
-        >
-          <img src={closeIconUrl} alt="" className="size-5" draggable={false} />
-        </button>
+    <div className="relative h-[706px] w-[420px] overflow-clip rounded-[24px] bg-[#020202]">
+      <OnboardingCardLogo />
+
+      {/* 1433:16447 */}
+      <div className="absolute left-6 top-[141px] flex w-[372px] flex-col gap-3">
+        {FEATURES.map((feature) => (
+          <OnboardingFeatureRow key={feature.title} {...feature} />
+        ))}
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col items-center gap-8">
-        <div className="flex min-h-0 w-full flex-1 flex-col gap-6">
-          <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-6">
-            <div className="flex w-full shrink-0 flex-col items-center gap-2">
-              <img
-                src={emblemUrl}
-                alt=""
-                className="h-6 w-[45px] shrink-0"
-                width={45}
-                height={24}
-                draggable={false}
-              />
-
-              <div className="flex w-full flex-col items-center gap-[14px] text-center">
-                <h1 className="w-full text-[26px] font-medium leading-[1.32] tracking-[-0.52px] text-[#fcfcfc]">
-                  Create Account
-                </h1>
-                <p className="w-full text-[16px] font-normal leading-[1.36] tracking-[-0.32px] text-[#b3b3b3]">
-                  Select a signer to secure your smart account
-                </p>
-              </div>
-            </div>
-
-            <div className="min-h-0 w-full flex-1 overflow-x-clip overflow-y-auto" />
-          </div>
-        </div>
-
-        <div className="flex w-full shrink-0 flex-col gap-2">
-          <button
-            type="button"
-            onClick={onCreateWithPasskey}
-            className="relative flex h-[50px] w-full items-center justify-center overflow-hidden rounded-[32px] border border-[#f0a300] px-5 py-3 text-[18px] font-semibold leading-[1.31] tracking-[-0.18px] text-[#121212] shadow-[0px_12px_13.1px_-8px_rgba(246,139,7,0.1)]"
-          >
-            <span
-              aria-hidden
-              className="pointer-events-none absolute inset-0 rounded-[32px] bg-[#ffad00]"
-            />
-            <span className="relative whitespace-nowrap">Create With Passkey</span>
-            <span
-              aria-hidden
-              className="pointer-events-none absolute inset-0 rounded-[32px] shadow-[inset_0px_2px_4px_0px_rgba(255,255,255,0.26)]"
-            />
-          </button>
-        </div>
-      </div>
+      <OnboardingPillButton
+        onClick={onCreateWithPasskey}
+        className="absolute bottom-6 left-6 !w-[372px]"
+      >
+        Create with Passkey
+      </OnboardingPillButton>
     </div>
   )
 }

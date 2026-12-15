@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import type {
   BackgroundRequestPayloadByType,
@@ -13,6 +13,8 @@ import type {
 } from '@latch/types'
 
 import { SendFlow } from '../screens/send/SendFlow'
+import { ownWalletNamesByAddress, recentSendRecipients } from '../screens/send/recentRecipients'
+import type { HistoryItemVm } from '../types/history'
 import { saveToAddressBook } from '../screens/send/useAddressBook'
 import { createMultisigSendProposalWithSetup } from '../lib/multisigProposal'
 import { REVIEW_OUT_OF_DATE_MESSAGE, fitMaxSendAmount, type MaxFeeProbe } from '../lib/networkFee'
@@ -46,6 +48,7 @@ export function SendRouteViews({
   portfolioRows,
   portfolioLoading,
   portfolioError,
+  historyItems,
   routeContentMarginClass,
   flowHeightClass,
   loading,
@@ -54,6 +57,7 @@ export function SendRouteViews({
   onLoadMultisigProposals,
   onSetMultisigDetailProposalId,
   registerOpenSend,
+  onSendStepChange,
 }: {
   route: Route | string
   surface: Surface
@@ -64,6 +68,8 @@ export function SendRouteViews({
   portfolioRows: SmartAccountBalanceRow[]
   portfolioLoading: boolean
   portfolioError: string | null
+  /** Newest-first history for the active account (feeds "Most Recent" recipients). */
+  historyItems: HistoryItemVm[]
   routeContentMarginClass: string
   flowHeightClass: string
   loading: string | null
@@ -72,6 +78,8 @@ export function SendRouteViews({
   onLoadMultisigProposals: () => void
   onSetMultisigDetailProposalId: (id: string) => void
   registerOpenSend?: (open: () => void) => void
+  /** Lets the shell pick the page background for the step on screen. */
+  onSendStepChange?: (step: SendStep) => void
 }) {
   const [sendStep, setSendStep] = useState<SendStep>('selectToken')
   const [sendDraft, setSendDraft] = useState<SendDraft>(INITIAL_SEND_DRAFT)
@@ -86,6 +94,11 @@ export function SendRouteViews({
   /** True while a Confirm is signing. */
   const submitLockRef = useRef(false)
   const [feeEstimateNonce, setFeeEstimateNonce] = useState(0)
+
+  const recentRecipients = useMemo(() => recentSendRecipients(historyItems), [historyItems])
+
+  /** The user's own wallets on this network, so a recent send to one shows its label. */
+  const ownWalletNames = useMemo(() => ownWalletNamesByAddress(accounts), [accounts])
 
   function resetSendFlow() {
     setSendDraft(INITIAL_SEND_DRAFT)
@@ -106,6 +119,10 @@ export function SendRouteViews({
   useLayoutEffect(() => {
     registerOpenSend?.(openSendFlow)
   }, [registerOpenSend, openSendFlow])
+
+  useLayoutEffect(() => {
+    onSendStepChange?.(sendStep)
+  }, [onSendStepChange, sendStep])
 
   const loadMarketPriceForToken = useCallback(async (code: string): Promise<number | null> => {
     const res = await sendToBackground<GetMarketPricesRequest, GetMarketPricesResponse>({
@@ -414,6 +431,8 @@ export function SendRouteViews({
         portfolioRows={portfolioRows}
         portfolioLoading={portfolioLoading}
         portfolioError={portfolioError}
+        recentRecipients={recentRecipients}
+        knownNamesByAddress={ownWalletNames}
         tokenPriceUsd={sendTokenPriceUsd}
         networkLabel={networkLabel}
         network={activeNetwork}
@@ -440,6 +459,10 @@ export function SendRouteViews({
           }
           resetSendFlow()
           onSetRoute('home')
+        }}
+        onStartNewSend={() => {
+          resetSendFlow()
+          void onLoadPortfolio()
         }}
         onTryAgainFromFailure={() => {
           setSendError(sendResult?.errorMessage ?? null)

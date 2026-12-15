@@ -1,8 +1,12 @@
 import React, { useEffect, useState } from 'react'
 
-import addressBookIconUrl from 'url:../../../../assets/home/settings-address-book.svg'
-
-import { MultisigModalShell } from './MultisigModalShell'
+import { OnboardingPillButton } from '../../onboarding/components/OnboardingPillButton'
+import {
+  SETTINGS_FIELD_CLASS,
+  SETTINGS_FIELD_INPUT_CLASS,
+  SettingsFormField,
+} from '../settings/SettingsFormField'
+import { BottomSheet } from '../../components/page/BottomSheet'
 
 export type AddOwnerModalStep = 'none' | 'pasteAddress'
 
@@ -20,19 +24,20 @@ function OwnerDetailsField({
   onChange: (value: string) => void
 }) {
   return (
-    <div className="flex w-full flex-col gap-1">
-      <label htmlFor={id} className="text-base font-semibold tracking-[-0.16px] text-[#fcfcfc]">
-        {label}
-      </label>
-      <input
-        id={id}
-        type="text"
-        value={value}
-        placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value)}
-        className="h-[52px] w-full rounded-xl border border-[#383838] bg-transparent px-3 text-base text-[#fcfcfc] outline-none placeholder:text-[#b3b3b3]"
-      />
-    </div>
+    <SettingsFormField label={label} htmlFor={id}>
+      <div className={SETTINGS_FIELD_CLASS}>
+        <input
+          id={id}
+          type="text"
+          value={value}
+          placeholder={placeholder}
+          onChange={(e) => onChange(e.target.value)}
+          spellCheck={false}
+          autoComplete="off"
+          className={SETTINGS_FIELD_INPUT_CLASS}
+        />
+      </div>
+    </SettingsFormField>
   )
 }
 
@@ -58,16 +63,17 @@ export function AddOwnerFlowModals({
   const canAdd = ownerName.trim().length > 0 && address.trim().length > 0
 
   return (
-    <MultisigModalShell
-      isOpen={step === 'pasteAddress'}
-      title="Add owner by address"
-      onClose={onClose}
-    >
-      <div className="flex w-full flex-col gap-4">
-        <div className="flex items-center gap-2 rounded-[14px] bg-[#2a2928] p-3">
-          <img src={addressBookIconUrl} alt="" className="size-6 object-contain" />
-          <p className="text-sm text-[#b3b3b3]">Paste a Stellar G-address for a co-owner.</p>
-        </div>
+    <BottomSheet isOpen={step === 'pasteAddress'} title="Add Owner" onClose={onClose}>
+      <form
+        className="flex w-full flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (canAdd) onAddOwner(ownerName.trim(), address.trim())
+        }}
+      >
+        <p className="text-[14px] font-normal leading-[22px] text-[#a09f9f]">
+          Paste a Stellar G-address for a co-owner.
+        </p>
         <OwnerDetailsField
           id="owner-name"
           label="Owner Name"
@@ -82,18 +88,10 @@ export function AddOwnerFlowModals({
           placeholder="G..."
           onChange={setAddress}
         />
-        <button
-          type="button"
-          disabled={!canAdd}
-          onClick={() => onAddOwner(ownerName.trim(), address.trim())}
-          className={[
-            'h-12 w-full rounded-[32px] text-sm font-medium',
-            canAdd ? 'bg-primary text-[#121212]' : 'cursor-not-allowed bg-[#383838] text-[#d7d7d7]',
-          ].join(' ')}
-        >
-          Add
-        </button>
-      </div>
-    </MultisigModalShell>
+        <OnboardingPillButton type="submit" disabled={!canAdd} className="mt-4">
+          Add Owner
+        </OnboardingPillButton>
+      </form>
+    </BottomSheet>
   )
 }

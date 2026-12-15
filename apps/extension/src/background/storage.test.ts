@@ -18,6 +18,7 @@ import {
   markDappOriginDisconnected,
   peekNextPasskeySeq,
   removeRemovedAccountAddress,
+  renameAccount,
   resetAccountsPartitionMigrationForTests,
   setDappPermissions,
   setDeveloperMode,
@@ -306,6 +307,19 @@ describe('background/storage', () => {
     })
   })
 
+  it('clearSession wipes account customization (avatar photos), since logout is a full local wipe', async () => {
+    await chrome.storage.local.set({
+      'latch.accountCustomization': {
+        'acc-1': { color: '#FFBB2C', avatarDataUrl: 'data:image/jpeg;base64,AA' },
+      },
+    })
+
+    await clearSession()
+
+    const res = await chrome.storage.local.get(['latch.accountCustomization'])
+    expect(res['latch.accountCustomization']).toBeUndefined()
+  })
+
   describe('dapp permissions', () => {
     it('clearDappPermissions revokes one origin and leaves the others connected', async () => {
       await setDappPermissions('https://a.example', ['getPublicKey'])
@@ -499,5 +513,67 @@ describe('background/storage', () => {
     expect((await chrome.storage.local.get([prodKey]))[prodKey]).toEqual(prodBlob)
     vi.unstubAllEnvs()
     vi.unstubAllGlobals()
+  })
+
+  describe('wallet names across sign-in', () => {
+    const addr = 'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
+
+    it('restores the name of a removed wallet when it signs in again', async () => {
+      const { account } = await createAccount({
+        mode: 'passkey',
+        smartAccountAddress: addr,
+        passkeyCredentialId: 'cred-1',
+        passkeyKeyDataHex: '04aa',
+      })
+      await renameAccount({ accountId: account.id, label: 'Savings' })
+      await deleteAccount(account.id)
+
+      const again = await createAccount({
+        mode: 'passkey',
+        smartAccountAddress: addr,
+        passkeyCredentialId: 'cred-1',
+        passkeyKeyDataHex: '04aa',
+        fallbackLabel: 'Latch Wallet 1',
+      })
+      expect(again.account.label).toBe('Savings')
+    })
+
+    it('uses the passkey name only when the wallet has no name', async () => {
+      const first = await createAccount({
+        mode: 'passkey',
+        smartAccountAddress: addr,
+        passkeyCredentialId: 'cred-1',
+        passkeyKeyDataHex: '04aa',
+        fallbackLabel: 'Savings',
+      })
+      expect(first.account.label).toBe('Savings')
+      await renameAccount({ accountId: first.account.id, label: 'Rent' })
+      const second = await createAccount({
+        mode: 'passkey',
+        smartAccountAddress: addr,
+        passkeyCredentialId: 'cred-1',
+        passkeyKeyDataHex: '04aa',
+        fallbackLabel: 'Savings',
+      })
+      expect(second.account.label).toBe('Rent')
+    })
+
+    it('forgets remembered names on logout', async () => {
+      const { account } = await createAccount({
+        mode: 'passkey',
+        smartAccountAddress: addr,
+        passkeyCredentialId: 'cred-1',
+        passkeyKeyDataHex: '04aa',
+      })
+      await renameAccount({ accountId: account.id, label: 'Savings' })
+      await clearSession()
+      const again = await createAccount({
+        mode: 'passkey',
+        smartAccountAddress: addr,
+        passkeyCredentialId: 'cred-1',
+        passkeyKeyDataHex: '04aa',
+      })
+      expect(again.account.label).toBeUndefined()
+    })
   })
 })

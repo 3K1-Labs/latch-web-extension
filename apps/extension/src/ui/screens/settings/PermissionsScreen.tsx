@@ -1,11 +1,10 @@
-import React from 'react'
-import { Plus } from 'lucide-react'
-
-import { PermissionsEmptyState } from './PermissionsEmptyState'
+import { FlowPage } from '../../components/page/FlowPage'
+import { AddressBookAddButton } from './AddressBookAddButton'
+import { AddressBookEmptyState } from './AddressBookEmptyState'
 import { PermissionsPopulatedState } from './PermissionsPopulatedState'
-import { SettingsScreenHeader } from './SettingsScreenHeader'
 import type { SessionKeyPermission } from './permissions/types'
 
+/** Session keys. No Figma frame; follows the redesigned settings pages. */
 export function PermissionsScreen({
   onBack,
   onAdd,
@@ -16,27 +15,19 @@ export function PermissionsScreen({
   sessions: SessionKeyPermission[]
 }) {
   return (
-    <div className="flex h-full w-full min-h-0 flex-col gap-4">
-      <SettingsScreenHeader
-        title="Permissions"
-        onBack={onBack}
-        rightAction={
-          <button
-            type="button"
-            onClick={onAdd}
-            className="flex size-5 shrink-0 items-center justify-center"
-            aria-label="Add permission"
-          >
-            <Plus className="size-5 text-[#cdcdcd]" strokeWidth={1.5} />
-          </button>
-        }
-      />
-
+    <FlowPage
+      title="Permissions"
+      onBack={onBack}
+      rightAction={<AddressBookAddButton onClick={onAdd} ariaLabel="Add permission" />}
+    >
       {sessions.length === 0 ? (
-        <PermissionsEmptyState />
+        <AddressBookEmptyState
+          title="No Permissions Yet!"
+          subtitle={'Tap the "Add Icon" to get started.'}
+        />
       ) : (
-        <PermissionsPopulatedState session={sessions[0]} />
+        <PermissionsPopulatedState sessions={sessions} />
       )}
-    </div>
+    </FlowPage>
   )
 }
