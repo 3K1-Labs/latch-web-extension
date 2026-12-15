@@ -183,4 +183,62 @@ describe('handleProviderBridgeRequest allowlist', () => {
     })
     expect(res).toEqual({ ok: true, data: { publicKey: 'CABC' } })
   })
+
+  it('polls a requestSession ack until the session result arrives', async () => {
+    const session = {
+      ruleId: 7,
+      validUntilLedger: 100,
+      smartAccountAddress: 'CCVQSVAAVAZRKSRPIM4532FDQLEU66QOIAGED776ERV2IJP24OGK3IOS',
+    }
+    const sendMessage = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, data: { requestId: 'req-s', status: 'awaiting_user' } })
+      .mockResolvedValueOnce({ ok: true, data: { status: 'signing' } })
+      .mockResolvedValueOnce({ ok: true, data: { status: 'approved', session } })
+
+    const res = await handleProviderBridgeRequest(
+      {
+        messageId: 11,
+        method: 'requestSession',
+        payload: {
+          origin: 'https://evil.example',
+          request: {
+            targetContract: 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC',
+            sessionPublicKey: 'a'.repeat(64),
+            allowedFns: ['play'],
+            durationSeconds: 600,
+          },
+        },
+      },
+      { pageOrigin: 'https://app.example', sendMessage }
+    )
+
+    expect(sendMessage.mock.calls[0]?.[0]).toMatchObject({
+      type: 'DAPP_REQUEST_SESSION',
+      payload: { origin: 'https://app.example' },
+    })
+    expect(res).toEqual({ ok: true, data: { session } })
+  })
+
+  it('rejects a malformed requestSession before it reaches the background', async () => {
+    const sendMessage = vi.fn()
+    const res = await handleProviderBridgeRequest(
+      {
+        messageId: 12,
+        method: 'requestSession',
+        payload: {
+          origin: 'https://app.example',
+          request: {
+            targetContract: 'not-a-contract',
+            sessionPublicKey: 'a'.repeat(64),
+            allowedFns: ['play'],
+            durationSeconds: 600,
+          },
+        },
+      },
+      { pageOrigin: 'https://app.example', sendMessage }
+    )
+    expect(sendMessage).not.toHaveBeenCalled()
+    expect(res).toMatchObject({ ok: false, error: { code: 'validation_error' } })
+  })
 })

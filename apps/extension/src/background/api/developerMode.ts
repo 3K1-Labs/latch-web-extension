@@ -1,4 +1,4 @@
-import { setDeveloperMode } from '../storage'
+import { setDeveloperApiTarget, setDeveloperMode, type DeveloperApiTarget } from '../storage'
 import { clearCachedActiveNetwork, setActiveNetwork } from '../network/config'
 import { clearNetworkScopedMemoryCaches } from '../network/clearCaches'
 import { broadcastActiveAccountChanged, broadcastNetworkChanged } from '../dappProviderEvents'
@@ -8,6 +8,7 @@ import {
   clearLatchApiSuccess,
   DEVELOPER_MODE_COLD_START_MS,
   noteLatchApiSuccess,
+  previewLatchApiBaseUrl,
   productionLatchApiBaseUrl,
   stagingLatchApiBaseUrl,
 } from './config'
@@ -73,16 +74,24 @@ export async function assertDeploymentHealth(
  * session is dropped so a ceremony cookie is not sent to the other host.
  * Stored `sid` cookies stay on their own host.
  */
-export async function applyDeveloperMode(enabled: boolean): Promise<void> {
+export async function applyDeveloperMode(
+  enabled: boolean,
+  target: DeveloperApiTarget = 'staging'
+): Promise<void> {
   if (enabled) {
-    const staging = stagingLatchApiBaseUrl()
-    if (!staging) {
+    const envName =
+      target === 'preview'
+        ? 'PLASMO_PUBLIC_LATCH_PREVIEW_API_URL'
+        : 'PLASMO_PUBLIC_LATCH_STAGING_API_URL'
+    const base = target === 'preview' ? previewLatchApiBaseUrl() : stagingLatchApiBaseUrl()
+    if (!base) {
       throw new BackendError(
-        'Developer mode requires PLASMO_PUBLIC_LATCH_STAGING_API_URL. Expected network "testnet". Developer mode was not changed.',
+        `Developer mode requires ${envName}. Expected network "testnet". Developer mode was not changed.`,
         { code: 'developer_mode_network' }
       )
     }
-    await assertDeploymentHealth(staging, 'testnet')
+    await assertDeploymentHealth(base, 'testnet')
+    await setDeveloperApiTarget(target)
     await setDeveloperMode(true)
     clearCachedActiveNetwork()
     await setActiveNetwork('testnet')
@@ -97,6 +106,8 @@ export async function applyDeveloperMode(enabled: boolean): Promise<void> {
   const production = productionLatchApiBaseUrl()
   await assertDeploymentHealth(production, 'mainnet')
   await setDeveloperMode(false)
+  // Next time developer mode turns on it starts on regular staging, not the preview branch.
+  await setDeveloperApiTarget('staging')
   clearCachedActiveNetwork()
   await setActiveNetwork('mainnet')
   clearNetworkScopedMemoryCaches()

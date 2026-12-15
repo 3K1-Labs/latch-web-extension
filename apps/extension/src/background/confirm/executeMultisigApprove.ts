@@ -75,6 +75,7 @@ export async function executeMultisigPasskeyApproveInBackground(args: {
   const assertion = await runPasskeyBridgeAndWait({
     mode: 'authentication',
     optionsJSON,
+    accountLabel: activeAccount?.label,
   })
   assertPasskeyAssertionMatchesAuthDigest(assertion, authDigestHex)
   const sigDataXdrHex = buildPasskeySigDataXdrFromAssertion(assertion)

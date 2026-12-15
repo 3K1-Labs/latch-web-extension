@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
 import type {
+  DappSessionGrant as MonorepoDappSessionGrant,
+  RequestSessionParams as MonorepoRequestSessionParams,
+  RequestSessionResponse as MonorepoRequestSessionResponse,
   Network as MonorepoNetwork,
   OpenSignRequestParams as MonorepoOpenSignRequestParams,
   Sep0043Error as MonorepoSep0043Error,
@@ -14,6 +17,9 @@ import type {
 } from '@latch/types'
 
 import type {
+  DappSessionGrant,
+  RequestSessionParams,
+  RequestSessionResponse,
   Network,
   OpenSignRequestParams,
   Sep0043Error,
@@ -42,6 +48,9 @@ type _publicTypesMatchMonorepo = [
   Assert<ExpectEqual<Sep0043SignTransactionResponse, MonorepoSep0043SignTransactionResponse>>,
   Assert<ExpectEqual<SignTransactionRequest, MonorepoSignTransactionRequest>>,
   Assert<ExpectEqual<SignTransactionResponse, MonorepoSignTransactionResponse>>,
+  Assert<ExpectEqual<RequestSessionParams, MonorepoRequestSessionParams>>,
+  Assert<ExpectEqual<RequestSessionResponse, MonorepoRequestSessionResponse>>,
+  Assert<ExpectEqual<DappSessionGrant, MonorepoDappSessionGrant>>,
 ]
 
 void (0 as unknown as _publicTypesMatchMonorepo)

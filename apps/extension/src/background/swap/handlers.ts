@@ -13,6 +13,7 @@ import type {
   SwapTokenRow,
   StoredAccount,
 } from '@latch/types'
+import { buildRetryingOnceOnRulesChanged } from '../tx/rulesChangedRetry'
 
 import {
   DEFAULT_SLIPPAGE_BPS,
@@ -185,14 +186,16 @@ export async function runPrepareSwapTx(req: PrepareSwapTxRequest): Promise<Prepa
 
   const buildBody = aquariusBuildParams(payload, network)
   if (buildBody) {
-    return await buildSwapTx({
-      ...buildBody,
-      network,
-      smartAccountAddress: account.smartAccountAddress!,
-      signerType,
-      signerG: account.gAddress,
-      keyDataHex: passkeyKeyDataHex(account),
-    })
+    return await buildRetryingOnceOnRulesChanged(() =>
+      buildSwapTx({
+        ...buildBody,
+        network,
+        smartAccountAddress: account.smartAccountAddress!,
+        signerType,
+        signerG: account.gAddress,
+        keyDataHex: passkeyKeyDataHex(account),
+      })
+    )
   }
 
   // Non-Aquarius providers: extension-built XDR + prepare-sign (with fee-payer hint).

@@ -11,7 +11,7 @@ import { AddressBookScreen } from './settings/AddressBookScreen'
 import { ConfirmLogoutModal } from './settings/ConfirmLogoutModal'
 import { DeveloperModeConfirmSheet } from './settings/DeveloperModeConfirmSheet'
 import { HelpSupportScreen } from './settings/HelpSupportScreen'
-import { NetworkScreen } from './settings/NetworkScreen'
+import { NetworkScreen, type NetworkChoice } from './settings/NetworkScreen'
 import { PermissionsFlow } from './settings/PermissionsFlow'
 import { ProfileMenu } from './settings/ProfileMenu'
 import { SettingsListScreen } from './settings/SettingsListScreen'
@@ -48,12 +48,15 @@ export function SettingsScreen({
   onOpenExplore,
   onOpenHistory,
   onOpenAccountSigners,
+  onOpenAccessRules,
   onOpenMultisigProposals,
   pendingMultisigProposalCount,
   networkLabel,
   recentRecipients,
   knownNamesByAddress,
   developerModeEnabled,
+  developerApiTarget = 'staging',
+  previewApiHost = null,
   onDeveloperModeApplied,
   onClose,
   onLogout,
@@ -77,6 +80,8 @@ export function SettingsScreen({
   onOpenExplore?: () => void
   onOpenHistory?: () => void
   onOpenAccountSigners?: () => void
+  /** Context-rules Permissions (feature flag). When unset, Permissions opens the old mock. */
+  onOpenAccessRules?: () => void
   onOpenMultisigProposals?: () => void
   pendingMultisigProposalCount?: number
   networkLabel: string
@@ -85,6 +90,8 @@ export function SettingsScreen({
   /** Labels for the user's own wallets, keyed by address. */
   knownNamesByAddress: Record<string, string>
   developerModeEnabled: boolean
+  developerApiTarget?: 'staging' | 'preview'
+  previewApiHost?: string | null
   onDeveloperModeApplied: () => void | Promise<void>
   onClose: () => void
   onLogout: () => void | Promise<void>
@@ -96,7 +103,7 @@ export function SettingsScreen({
     setReturnTo(from)
     setView(next)
   }
-  const [pendingDeveloperMode, setPendingDeveloperMode] = useState<boolean | null>(null)
+  const [pendingNetworkChoice, setPendingNetworkChoice] = useState<NetworkChoice | null>(null)
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false)
   const [logoutBusy, setLogoutBusy] = useState(false)
   const [logoutError, setLogoutError] = useState<string | undefined>(undefined)
@@ -134,14 +141,22 @@ export function SettingsScreen({
       <>
         <NetworkScreen
           surface={surface}
-          testnetEnabled={developerModeEnabled}
-          onSelect={(testnet) => setPendingDeveloperMode(testnet)}
+          current={
+            !developerModeEnabled
+              ? 'mainnet'
+              : developerApiTarget === 'preview'
+                ? 'preview'
+                : 'testnet'
+          }
+          previewApiHost={previewApiHost}
+          onSelect={(choice) => setPendingNetworkChoice(choice)}
           onBack={() => setView('settings')}
         />
         <DeveloperModeConfirmSheet
-          isOpen={pendingDeveloperMode != null}
-          enabling={pendingDeveloperMode ?? false}
-          onClose={() => setPendingDeveloperMode(null)}
+          isOpen={pendingNetworkChoice != null}
+          choice={pendingNetworkChoice ?? 'mainnet'}
+          previewApiHost={previewApiHost}
+          onClose={() => setPendingNetworkChoice(null)}
           onApplied={onDeveloperModeApplied}
         />
       </>
@@ -280,7 +295,7 @@ export function SettingsScreen({
         onOpenAccounts={() => openFrom('settings', 'viewAccounts')}
         onOpenAddressBook={() => openFrom('settings', 'addressBook')}
         onOpenAccountSigners={onOpenAccountSigners}
-        onOpenPermissions={() => openFrom('settings', 'permissions')}
+        onOpenPermissions={onOpenAccessRules ?? (() => openFrom('settings', 'permissions'))}
         onOpenNetwork={() => setView('network')}
         onOpenHelp={() => setView('helpSupport')}
         onOpenMultisigProposals={onOpenMultisigProposals}

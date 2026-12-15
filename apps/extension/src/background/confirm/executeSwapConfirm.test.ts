@@ -186,6 +186,64 @@ describe('executeSwapConfirmInBackground', () => {
     expect(ensureSwapRulesConfigured).not.toHaveBeenCalled()
   })
 
+  describe('context-rule codes (latch-api a943f0c)', () => {
+    it('no_usable_rule on build runs swap setup, then prepares again', async () => {
+      runPrepareSwapTx
+        .mockRejectedValueOnce(new BackendError('none', { status: 400, code: 'no_usable_rule' }))
+        .mockResolvedValueOnce(prepared('140000'))
+
+      await executeSwapConfirmInBackground({ ...base, shownNetworkFee: fee('140000') })
+
+      expect(ensureSwapRulesConfigured).toHaveBeenCalledTimes(1)
+      expect(signAndSubmit).toHaveBeenCalledTimes(1)
+    })
+
+    it('rules_changed on build prepares once more without setup', async () => {
+      runPrepareSwapTx
+        .mockRejectedValueOnce(new BackendError('changed', { status: 409, code: 'rules_changed' }))
+        .mockResolvedValueOnce(prepared('140000'))
+
+      await executeSwapConfirmInBackground({ ...base, shownNetworkFee: fee('140000') })
+
+      expect(runPrepareSwapTx).toHaveBeenCalledTimes(2)
+      expect(ensureSwapRulesConfigured).not.toHaveBeenCalled()
+    })
+
+    it('a second rules_changed on build is surfaced', async () => {
+      runPrepareSwapTx.mockRejectedValue(
+        new BackendError('changed', { status: 409, code: 'rules_changed' })
+      )
+
+      await expect(executeSwapConfirmInBackground({ ...base })).rejects.toMatchObject({
+        code: 'rules_changed',
+      })
+      expect(runPrepareSwapTx).toHaveBeenCalledTimes(2)
+    })
+
+    it('rules_changed on submit goes back to review and never re-signs', async () => {
+      runPrepareSwapTx.mockResolvedValue(prepared('140000'))
+      signAndSubmit.mockRejectedValue(
+        new BackendError('changed', { status: 409, code: 'rules_changed' })
+      )
+
+      await expect(
+        executeSwapConfirmInBackground({ ...base, shownNetworkFee: fee('140000') })
+      ).rejects.toMatchObject({ code: 'review_again' })
+      expect(signAndSubmit).toHaveBeenCalledTimes(1)
+    })
+
+    it('rules_changed on submit of the held build goes back to review', async () => {
+      await saveReviewedBuild('swap', BODY, prepared('140000'))
+      signAndSubmit.mockRejectedValue(
+        new BackendError('changed', { status: 409, code: 'rules_changed' })
+      )
+
+      await expect(
+        executeSwapConfirmInBackground({ ...base, shownNetworkFee: fee('140000'), reviewed: true })
+      ).rejects.toMatchObject({ code: 'review_again' })
+    })
+  })
+
   describe('setupSwapRulesForAccount', () => {
     it('runs one setup for concurrent calls, and again once it has finished', async () => {
       let release!: (v: 'configured') => void

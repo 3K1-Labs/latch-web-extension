@@ -52,6 +52,7 @@ import {
   renameAccount,
   setActiveAccount,
 } from '../storage'
+import { accountLabelFromPasskeyName } from './passkeyLabel'
 
 /** Best-effort. Never awaited by GET_ACCOUNTS. */
 function repairDisplacedPasskeyAddressesAfterAccountsRead(): void {
@@ -219,6 +220,8 @@ export async function tryHandleAccountsMessage(
         smartAccountAddress: data.smartAccountAddress,
         passkeyCredentialId: credentialId,
         passkeyKeyDataHex: keyDataHex || undefined,
+        // Name the wallet after its passkey until the user names it (Add Account renames next).
+        fallbackLabel: accountLabelFromPasskeyName(req.displayName),
       })
       sendResponse(ok({ ...data, credentialId, keyDataHex, account }))
       return true
@@ -253,11 +256,17 @@ export async function tryHandleAccountsMessage(
       // Persist only the credential that completed the ceremony. `data.accounts` is
       // the session's proved set (often just this passkey) and must not replace
       // the wallets this install already saved.
+      // A wallet signed into again keeps its name: the local label, then the name
+      // this install remembers for the address, then the passkey's own name from
+      // the API's recovery index (LATCH_BACKEND_WEBAUTHN_FINISH_LABEL.md §7).
       const { account, activeAccountId } = await createAccount({
         mode: 'passkey',
         smartAccountAddress: data.smartAccountAddress,
         passkeyCredentialId: activeCredentialId,
         passkeyKeyDataHex: data.keyDataHex,
+        fallbackLabel: accountLabelFromPasskeyName(
+          data.label ?? data.accounts?.find((a) => a.credentialId === activeCredentialId)?.label
+        ),
       })
 
       await removeRemovedAccountAddress(data.smartAccountAddress)

@@ -161,6 +161,7 @@ export function MultisigRouteViews({
         accounts={accounts}
         externalProposalId={externalProposalId}
         onSetRoute={onSetRoute}
+        onRefreshAccounts={onRefreshAccounts}
       />
     )
   }

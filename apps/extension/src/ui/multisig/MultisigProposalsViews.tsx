@@ -1,6 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 
-import type { MultisigProposal, MultisigProposalDetail, StoredAccount } from '@latch/types'
+import type {
+  MultisigExecuteProposalRequest,
+  MultisigExecuteProposalResponse,
+  MultisigProposal,
+  MultisigProposalDetail,
+  StoredAccount,
+} from '@latch/types'
 
 import { friendlyError, sendToBackground } from '../lib/backgroundClient'
 import { formatMultisigProposalError } from '../lib/multisigErrors'
@@ -15,6 +21,7 @@ import {
   writePendingWalletOutcome,
 } from '../../lib/walletOutcome'
 import { apiGetProposal } from '../lib/multisigFlow'
+import { isMultisigRuleChangeKind } from '../lib/multisigProposal'
 import { MultisigProposalDetailScreen } from '../screens/multisig/MultisigProposalDetailScreen'
 import { MultisigProposalsScreen } from '../screens/multisig/MultisigProposalsScreen'
 import { LoadingScreen } from '../components/LoadingScreen'
@@ -26,6 +33,7 @@ export function MultisigProposalsViews({
   accounts,
   externalProposalId,
   onSetRoute,
+  onRefreshAccounts,
 }: {
   route: string
   surface: 'popup' | 'sidepanel'
@@ -33,6 +41,8 @@ export function MultisigProposalsViews({
   accounts: StoredAccount[]
   externalProposalId?: string | null
   onSetRoute: (route: string) => void
+  /** Reload local accounts (threshold / members) after a signer change re-syncs. */
+  onRefreshAccounts?: () => Promise<void>
 }) {
   const [proposals, setProposals] = useState<MultisigProposal[]>([])
   const [proposalsLoading, setProposalsLoading] = useState(false)
@@ -41,6 +51,23 @@ export function MultisigProposalsViews({
   const [activeProposal, setActiveProposal] = useState<MultisigProposalDetail | null>(null)
   const [proposalBusy, setProposalBusy] = useState(false)
   const [proposalActionError, setProposalActionError] = useState<string | null>(null)
+  const [proposalNotice, setProposalNotice] = useState<string | null>(null)
+
+  // After a signer / threshold change whose member list is still updating server-side, re-sync
+  // twice (~75 s, then ~150 s) while this view is mounted. Reopening the wallet also re-syncs.
+  const resyncTimers = React.useRef<ReturnType<typeof setTimeout>[]>([])
+  useEffect(() => () => resyncTimers.current.forEach(clearTimeout), [])
+  const scheduleMemberResync = useCallback(() => {
+    for (const delayMs of [75_000, 150_000]) {
+      resyncTimers.current.push(
+        setTimeout(() => {
+          void sendToBackground({ type: 'MULTISIG_SYNC_LOCAL_ACCOUNTS', payload: {} })
+            .then(() => onRefreshAccounts?.())
+            .catch(() => {})
+        }, delayMs)
+      )
+    }
+  }, [onRefreshAccounts])
 
   const loadProposals = useCallback(async () => {
     if (!activeAccount?.smartAccountAddress || activeAccount.mode !== 'multisig') return
@@ -171,6 +198,7 @@ export function MultisigProposalsViews({
           pendingCount={pendingApprovalCount}
           onBack={() => onSetRoute('home')}
           onOpenProposal={(id) => {
+            setProposalNotice(null)
             void loadProposalDetail(id)
             onSetRoute('multisigProposalDetail')
           }}
@@ -187,6 +215,7 @@ export function MultisigProposalsViews({
           proposal={activeProposal}
           loading={proposalBusy && !activeProposal}
           error={proposalActionError}
+          notice={proposalNotice}
           busy={proposalBusy}
           needsMyApproval={
             activeProposal && activeAccount
@@ -201,16 +230,27 @@ export function MultisigProposalsViews({
           }}
           onExecute={() => {
             if (!activeProposalId) return
+            const ruleChange = isMultisigRuleChangeKind(activeProposal?.operationKind)
             setProposalBusy(true)
             setProposalActionError(null)
-            void sendToBackground({
+            setProposalNotice(null)
+            void sendToBackground<MultisigExecuteProposalRequest, MultisigExecuteProposalResponse>({
               type: 'MULTISIG_EXECUTE_PROPOSAL',
-              payload: { proposalId: activeProposalId },
+              payload: { proposalId: activeProposalId, ruleChange },
             })
-              .then((res) => {
+              .then(async (res) => {
                 if (!res.ok) {
                   setProposalActionError(formatMultisigProposalError(friendlyError(res.error)))
                   return
+                }
+                if (ruleChange) {
+                  if (res.data?.membersPending) {
+                    setProposalNotice('The change went through. Members will refresh shortly.')
+                    scheduleMemberResync()
+                  } else {
+                    setProposalNotice('The change went through.')
+                    await onRefreshAccounts?.()
+                  }
                 }
                 return loadProposalDetail(activeProposalId)
               })

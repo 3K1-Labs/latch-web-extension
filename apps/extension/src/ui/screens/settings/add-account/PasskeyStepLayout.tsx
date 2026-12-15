@@ -36,7 +36,8 @@ export function PasskeyStepLayout({
   buttonLabel: string
   buttonDisabled: boolean
   onSubmit: () => void
-  onBack: () => void
+  /** Omit for a page with nowhere to go back to (the passkey window); hides the header. */
+  onBack?: () => void
 }) {
   return (
     <div
@@ -45,9 +46,11 @@ export function PasskeyStepLayout({
         surface ? `px-6 pb-6 ${surface === 'sidepanel' ? 'pt-8' : 'pt-7'}` : '',
       ].join(' ')}
     >
-      <SettingsPageHeader onBack={onBack} />
+      {onBack ? <SettingsPageHeader onBack={onBack} /> : null}
 
-      <div className="mt-9 flex w-full shrink-0 flex-col items-center gap-2 text-center">
+      <div
+        className={`${onBack ? 'mt-9' : 'mt-2'} flex w-full shrink-0 flex-col items-center gap-2 text-center`}
+      >
         <h1 className="w-full text-[24px] font-medium leading-8 text-white">{title}</h1>
         <p
           className={[

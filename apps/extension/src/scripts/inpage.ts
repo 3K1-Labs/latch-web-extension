@@ -4,8 +4,11 @@
  */
 
 import type {
+  DappSessionGrant,
   Network,
   OpenSignRequestParams,
+  RequestSessionParams,
+  RequestSessionResponse,
   Sep0043GetAddressResponse,
   Sep0043GetNetworkResponse,
   Sep0043SignTransactionOptions,
@@ -166,6 +169,14 @@ interface LatchProvider {
   getAddress(): Promise<Sep0043GetAddressResponse>
   getNetworkDetails(): Promise<Sep0043GetNetworkResponse>
   openSignRequest(params: OpenSignRequestParams): Promise<void>
+  /**
+   * Ask the user to let this site's own ed25519 key call `allowedFns` on `targetContract` until
+   * the session expires. The site keeps the private key, signs with `context_rule_ids = [ruleId]`
+   * and submits and pays fees itself.
+   */
+  requestSession(params: RequestSessionParams): Promise<RequestSessionResponse>
+  /** Sessions this site was granted on the active network. */
+  getSessions(): Promise<DappSessionGrant[]>
   disconnect(): Promise<void>
   on(event: ProviderEventName, handler: ProviderEventHandler): void
   off(event: ProviderEventName, handler: ProviderEventHandler): void
@@ -280,6 +291,29 @@ function installLatch() {
           origin: params.origin ?? window.location.origin,
         },
       })
+    },
+    async requestSession(params: RequestSessionParams) {
+      const data = await sendToBackground<{ session: RequestSessionResponse }>(
+        'requestSession',
+        {
+          origin: window.location.origin,
+          request: {
+            targetContract: params?.targetContract,
+            sessionPublicKey: params?.sessionPublicKey,
+            allowedFns: params?.allowedFns,
+            durationSeconds: params?.durationSeconds,
+          },
+        },
+        // Review + passkey + submit + confirm: allow up to ~5 minutes.
+        { timeoutMs: 300_000 }
+      )
+      return data.session
+    },
+    async getSessions() {
+      const data = await sendToBackground<{ sessions: DappSessionGrant[] }>('getSessions', {
+        origin: window.location.origin,
+      })
+      return data.sessions
     },
     async disconnect() {
       // Revokes this origin's allowlist entry only. Latch emits no event; the

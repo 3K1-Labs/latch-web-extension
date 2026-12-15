@@ -5,6 +5,7 @@ import {
   stellarAddressEquals,
 } from '@latch/stellar'
 
+import { BackendError } from '../api/client'
 import { closeApprovalWindowForOrigin, resolveDappRequestDecision } from '../dapp/approvalSession'
 import { getDappRequest, markDappRequestSigning } from '../dapp/requestState'
 import { preparedAuthEntryXdrs } from '../externalSign/preparedAuthEntries'
@@ -163,6 +164,14 @@ export async function executeDappExternalSignInBackground(args: {
 
     return { signedTxXdr, signedAuthEntry, txHash, submitData }
   } catch (e) {
+    // The wallet's rules changed after prepare-sign: this prepared tx can't land. The dApp
+    // must send the request again so Latch prepares a fresh one; never re-sign this one.
+    if (e instanceof BackendError && e.status === 409 && e.code === 'rules_changed') {
+      const message =
+        "Your wallet's permissions changed after this request was prepared. Ask the site to send it again."
+      await failPending(args.requestId, 'rules_changed', message)
+      throw new BackendError(message, { status: 409, code: 'rules_changed' })
+    }
     const message = e instanceof Error ? e.message : String(e)
     await failPending(args.requestId, 'sign_failed', message)
     throw e instanceof Error ? e : new Error(message)

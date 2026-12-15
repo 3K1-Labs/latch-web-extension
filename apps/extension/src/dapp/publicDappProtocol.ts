@@ -13,6 +13,8 @@ export const PUBLIC_DAPP_METHODS = [
   'signTransaction',
   'openSignRequest',
   'disconnect',
+  'requestSession',
+  'getSessions',
 ] as const
 
 export type PublicDappMethod = (typeof PUBLIC_DAPP_METHODS)[number]
@@ -24,6 +26,8 @@ const PUBLIC_METHOD_TO_MESSAGE_TYPE: Record<PublicDappMethod, MessageType> = {
   signTransaction: 'DAPP_SIGN_TRANSACTION',
   openSignRequest: 'DAPP_OPEN_SIGN_REQUEST',
   disconnect: 'DAPP_DISCONNECT',
+  requestSession: 'DAPP_REQUEST_SESSION',
+  getSessions: 'DAPP_GET_SESSIONS',
 }
 
 /** Message types the content script may send (page-mapped + CS-initiated). */

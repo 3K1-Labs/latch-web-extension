@@ -91,3 +91,38 @@ export interface OpenSignRequestParams {
   submit?: boolean
   origin?: string
 }
+
+/**
+ * `requestSession(params)`: let the dApp's own ed25519 key call `allowedFns` on
+ * `targetContract` until the session expires. The dApp keeps the private key, signs auth
+ * entries with `context_rule_ids = [ruleId]`, and submits and pays fees itself.
+ */
+export interface RequestSessionParams {
+  /** C-address the session may call. */
+  targetContract: string
+  /** The dApp's session key: G-address or 64-hex ed25519 public key. */
+  sessionPublicKey: string
+  /** 1–10 function names (letters, digits, underscore; ≤ 32 chars each). */
+  allowedFns: string[]
+  /** 600 (10 min) … 2,592,000 (30 days). */
+  durationSeconds: number
+}
+
+export interface RequestSessionResponse {
+  ruleId: number
+  /** Expiry ledger. `null` for an existing rule with no expiry. */
+  validUntilLedger: number | null
+  smartAccountAddress: string
+  /** The same session already existed; nothing was signed. */
+  alreadyConfigured?: boolean
+}
+
+/** One session this site was granted (from `getSessions()`). */
+export interface DappSessionGrant {
+  ruleId: number
+  smartAccountAddress: string
+  targetContract: string
+  allowedFns: string[]
+  /** Approximate (ledger based); RFC 3339. */
+  expiresAtEstimate: string | null
+}

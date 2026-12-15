@@ -27,6 +27,11 @@ type SendMessageFn = (message: { type: string; payload: unknown }) => Promise<Bg
 
 const POLL_INTERVAL_MS = 300
 const POLL_TIMEOUT_MS = 120_000
+/**
+ * A session grant includes a passkey prompt, submit and confirm; allow most of the background's
+ * 5-minute request lifetime.
+ */
+const SESSION_POLL_TIMEOUT_MS = 290_000
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
@@ -41,9 +46,10 @@ function isPendingAck(data: unknown): data is { requestId: string; status: 'awai
 async function pollDappRequestResult(
   sendMessage: SendMessageFn,
   requestId: string,
-  pageOrigin: string
+  pageOrigin: string,
+  timeoutMs = POLL_TIMEOUT_MS
 ): Promise<BgRes<unknown>> {
-  const deadline = Date.now() + POLL_TIMEOUT_MS
+  const deadline = Date.now() + timeoutMs
 
   while (Date.now() < deadline) {
     let res: BgRes<DappPollRequestResultResponse>
@@ -95,6 +101,9 @@ async function pollDappRequestResult(
       }
       if (data.response) {
         return { ok: true, data: { response: data.response } }
+      }
+      if (data.session) {
+        return { ok: true, data: { session: data.session } }
       }
       return {
         ok: false,
@@ -149,9 +158,16 @@ export async function handleProviderBridgeRequest(
     if (
       first?.ok &&
       isPendingAck(first.data) &&
-      (type === 'DAPP_GET_PUBLIC_KEY' || type === 'DAPP_SIGN_TRANSACTION')
+      (type === 'DAPP_GET_PUBLIC_KEY' ||
+        type === 'DAPP_SIGN_TRANSACTION' ||
+        type === 'DAPP_REQUEST_SESSION')
     ) {
-      return await pollDappRequestResult(opts.sendMessage, first.data.requestId, opts.pageOrigin)
+      return await pollDappRequestResult(
+        opts.sendMessage,
+        first.data.requestId,
+        opts.pageOrigin,
+        type === 'DAPP_REQUEST_SESSION' ? SESSION_POLL_TIMEOUT_MS : POLL_TIMEOUT_MS
+      )
     }
 
     return first

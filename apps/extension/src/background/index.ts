@@ -28,6 +28,7 @@ import { tryHandleOnboardingMessage } from './onboarding/handlers'
 import { tryHandleReadsMessage } from './reads/handlers'
 import { abortRequest } from './requestRegistry'
 import { tryHandleSignersMessage } from './signers/handlers'
+import { tryHandleRulesMessage } from './rules/handlers'
 import { tryHandleSwapMessage } from './swap/handlers'
 import { tryHandleTxMessage } from './tx/handlers'
 import { tryHandleV1AuthMessage } from './v1Auth/handlers'
@@ -69,6 +70,9 @@ chrome.runtime.onMessage.addListener((rawMessage: BackgroundMessage, sender, sen
       return
     }
     if (await tryHandleSignersMessage(message, sendResponse, ok)) {
+      return
+    }
+    if (await tryHandleRulesMessage(message, sendResponse, ok)) {
       return
     }
     if (await tryHandleConfirmMessage(message, sendResponse, ok)) {

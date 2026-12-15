@@ -1,5 +1,6 @@
 import {
   clearDeveloperModeLastOkAt,
+  getDeveloperApiTarget,
   getDeveloperMode,
   getDeveloperModeLastOkAt,
   setDeveloperModeLastOkAt,
@@ -34,11 +35,30 @@ export function stagingLatchApiBaseUrl(): string | undefined {
 }
 
 /**
- * Production URL, or the staging URL when developer mode is on.
- * Throws before any fetch when developer mode is on and staging is unset.
+ * Feature-preview deployment (testnet): a backend branch under test before it merges.
+ * Empty when the build has no preview target; the Network screen then hides the option.
+ */
+export function previewLatchApiBaseUrl(): string | undefined {
+  const raw = process.env.PLASMO_PUBLIC_LATCH_PREVIEW_API_URL as string | undefined
+  if (typeof raw !== 'string' || raw.trim() === '') return undefined
+  return raw.trim().replace(/\/$/, '')
+}
+
+/**
+ * Production URL, or the staging URL when developer mode is on (the preview URL when the
+ * developer target is `preview`). Throws before any fetch when the selected URL is unset.
  */
 export async function latchApiBaseUrl(): Promise<string> {
   if (!(await getDeveloperMode())) return productionLatchApiBaseUrl()
+  if ((await getDeveloperApiTarget()) === 'preview') {
+    const preview = previewLatchApiBaseUrl()
+    if (!preview) {
+      throw new Error(
+        'Feature preview requires PLASMO_PUBLIC_LATCH_PREVIEW_API_URL. No request was sent.'
+      )
+    }
+    return preview
+  }
   const staging = stagingLatchApiBaseUrl()
   if (!staging) {
     throw new Error(

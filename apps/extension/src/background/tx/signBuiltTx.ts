@@ -68,6 +68,7 @@ async function signPasskeyPath(args: SignBuiltTxArgs): Promise<SubmitTxResponse>
   const assertion = await runPasskeyBridgeAndWait({
     mode: 'authentication',
     optionsJSON,
+    accountLabel: activeAccount.label,
   })
   assertPasskeyAssertionMatchesAuthDigest(assertion, build.authDigestHex)
   const sigDataXdr = buildPasskeySigDataXdrFromAssertion(assertion)

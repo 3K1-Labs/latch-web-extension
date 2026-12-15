@@ -8,6 +8,7 @@ import type {
   SubmitDelegatedTxRequest,
   SubmitWebauthnTxRequest,
 } from '@latch/types'
+import { buildRetryingOnceOnRulesChanged } from './rulesChangedRetry'
 
 import { BackendError } from '../api/client'
 import {
@@ -87,7 +88,7 @@ export async function tryHandleTxMessage(
       const req = message.payload as BuildSendTxRequest
       const network = req.network ?? (await getActiveNetwork())
       const startedAt = Date.now()
-      const data = await buildSendTx({ ...req, network })
+      const data = await buildRetryingOnceOnRulesChanged(() => buildSendTx({ ...req, network }))
       // Confirm signs this build, held here, only if it is made from the same request.
       void saveReviewedBuild('send', req, data, startedAt)
       sendResponse(ok(data))

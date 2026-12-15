@@ -11,7 +11,7 @@ import type { OkFn } from '../messageResponse'
 import type { SendDraft } from '../../ui/types/send'
 import { recordKnownSacProbe } from '../knownSacProbes'
 import { resolveAccountsForSign, signAndSubmitBuiltTxInBackground } from '../tx/signBuiltTx'
-import { runPasskeyBridgeAndWait } from '../webauthn/passkeyBridge'
+import { runPasskeyBridgeAndWait, type PasskeyBridgeArgs } from '../webauthn/passkeyBridge'
 import { executeDappExternalSignInBackground } from './executeDappSign'
 import { executeMultisigPasskeyApproveInBackground } from './executeMultisigApprove'
 import { executeSendSubmitInBackground, setupSendRulesInBackground } from './executeSendSubmit'
@@ -28,11 +28,7 @@ export async function tryHandleConfirmMessage(
 ): Promise<boolean> {
   switch (message.type) {
     case 'RUN_PASSKEY_BRIDGE': {
-      const req = message.payload as {
-        mode: 'registration' | 'authentication'
-        optionsJSON: unknown
-        timeoutMs?: number
-      }
+      const req = message.payload as PasskeyBridgeArgs
       const data = await runPasskeyBridgeAndWait(req)
       sendResponse(ok(data))
       return true
