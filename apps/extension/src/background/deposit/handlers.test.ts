@@ -3,19 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DepositIntent, StoredAccount } from '@latch/types'
 
 const getAccounts = vi.fn()
-const getActiveNetwork = vi.fn(async () => 'testnet' as const)
 const resolveAccessToken = vi.fn()
 const createDepositIntent = vi.fn()
 const fetchDepositIntentStatus = vi.fn()
-const openMoonPayBuyTab = vi.fn()
+const createMoonPayWidgetUrl = vi.fn()
+const openMoonPayWidgetTab = vi.fn()
 const openTransakBuyTab = vi.fn()
 
 vi.mock('../storage', () => ({
   getAccounts: () => getAccounts(),
-}))
-
-vi.mock('../network/config', () => ({
-  getActiveNetwork: () => getActiveNetwork(),
 }))
 
 vi.mock('../api/v1Client', () => ({
@@ -24,11 +20,12 @@ vi.mock('../api/v1Client', () => ({
 
 vi.mock('../api/deposit', () => ({
   createDepositIntent: (...args: unknown[]) => createDepositIntent(...args),
+  createMoonPayWidgetUrl: (...args: unknown[]) => createMoonPayWidgetUrl(...args),
   fetchDepositIntentStatus: (...args: unknown[]) => fetchDepositIntentStatus(...args),
 }))
 
-vi.mock('../../lib/moonpayBuyUrl', () => ({
-  openMoonPayBuyTab: (...args: unknown[]) => openMoonPayBuyTab(...args),
+vi.mock('../../lib/moonpayWidget', () => ({
+  openMoonPayWidgetTab: (...args: unknown[]) => openMoonPayWidgetTab(...args),
 }))
 
 vi.mock('../../lib/transakBuyUrl', () => ({
@@ -43,7 +40,7 @@ vi.mock('../cosign/v1AuthWallet', () => ({
 }))
 
 import { BackendError } from '../api/client'
-import { assertDepositIntent, tryHandleDepositMessage } from './handlers'
+import { assertDepositIntent, assertMoonPayWidget, tryHandleDepositMessage } from './handlers'
 
 function passkeyAccount(overrides: Partial<StoredAccount> = {}): StoredAccount {
   return {
@@ -81,14 +78,46 @@ describe('assertDepositIntent', () => {
   })
 })
 
+describe('assertMoonPayWidget', () => {
+  const base = {
+    intent_id: 'i1',
+    memo_id: '1',
+    pool_address: 'GPOOL',
+    expires_at: '2026-12-15T12:00:00Z',
+  }
+
+  it('keeps the signed URL byte for byte', () => {
+    const url = 'https://buy.moonpay.com?apiKey=pk_test_x&walletAddressTag=1&signature=a%2Fb%3D'
+    expect(assertMoonPayWidget({ ...base, widget_url: url }).widgetUrl).toBe(url)
+  })
+
+  it.each([
+    '',
+    'not a url',
+    'http://buy.moonpay.com/?signature=x',
+    'https://evil.example/?signature=x',
+    'https://moonpay.com.evil.example/?signature=x',
+  ])('rejects %j', (widget_url) => {
+    expect(() => assertMoonPayWidget({ ...base, widget_url })).toThrow(
+      expect.objectContaining({ code: 'moonpay_missing_widget_url' })
+    )
+  })
+
+  it('rejects a response missing the intent fields', () => {
+    expect(() =>
+      assertMoonPayWidget({ ...base, memo_id: '', widget_url: 'https://buy.moonpay.com/?s=1' })
+    ).toThrow(/missing memo_id/)
+  })
+})
+
 describe('tryHandleDepositMessage', () => {
   beforeEach(() => {
     getAccounts.mockReset()
-    getActiveNetwork.mockResolvedValue('testnet')
     resolveAccessToken.mockResolvedValue('tok')
     createDepositIntent.mockReset()
-    openMoonPayBuyTab.mockReset()
-    openMoonPayBuyTab.mockResolvedValue(undefined)
+    createMoonPayWidgetUrl.mockReset()
+    openMoonPayWidgetTab.mockReset()
+    openMoonPayWidgetTab.mockResolvedValue(undefined)
     openTransakBuyTab.mockReset()
     openTransakBuyTab.mockResolvedValue(undefined)
   })
@@ -136,71 +165,70 @@ describe('tryHandleDepositMessage', () => {
     ).rejects.toMatchObject({ code: 'no_smart_account' } satisfies Partial<BackendError>)
   })
 
-  it('prefers a backend signed widget URL when opening MoonPay', async () => {
-    getAccounts.mockResolvedValue({
-      accounts: [passkeyAccount()],
-      activeAccountId: 'acc-1',
-    })
-    const intent: DepositIntent = {
+  const SIGNED = 'https://buy.moonpay.com/?apiKey=pk_test_x&walletAddress=GPOOL&signature=a%2Bb%3D'
+
+  function moonPayMessage() {
+    return {
+      type: 'CREATE_DEPOSIT_INTENT' as const,
+      payload: { accountId: 'acc-1', openMoonPay: true },
+    }
+  }
+
+  it('opens the signed widget-url link unchanged and returns its intent', async () => {
+    getAccounts.mockResolvedValue({ accounts: [passkeyAccount()], activeAccountId: 'acc-1' })
+    createMoonPayWidgetUrl.mockResolvedValue({
+      widget_url: SIGNED,
       intent_id: 'i1',
       memo_id: '12345',
       pool_address: 'GPOOL',
-      expires_at: '2026-01-01T00:00:00Z',
-      widgetUrl: 'https://buy.moonpay.com?apiKey=pk_live_x&signature=abc',
-    }
-    createDepositIntent.mockResolvedValue(intent)
+      expires_at: '2026-12-15T12:00:00Z',
+    })
 
     const sendResponse = vi.fn()
-    await tryHandleDepositMessage(
-      {
-        type: 'CREATE_DEPOSIT_INTENT',
-        payload: { accountId: 'acc-1', openMoonPay: true },
-      },
-      sendResponse,
-      (data) => ({ ok: true, data })
-    )
+    await tryHandleDepositMessage(moonPayMessage(), sendResponse, (data) => ({ ok: true, data }))
 
-    expect(openMoonPayBuyTab).toHaveBeenCalledWith(
-      expect.objectContaining({
-        widgetUrl: 'https://buy.moonpay.com?apiKey=pk_live_x&signature=abc',
-        network: 'testnet',
-        poolAddress: 'GPOOL',
-        memoId: '12345',
-      })
-    )
+    expect(createMoonPayWidgetUrl).toHaveBeenCalledWith('CABC123', 'CABC123')
+    expect(createDepositIntent).not.toHaveBeenCalled()
+    expect(openMoonPayWidgetTab).toHaveBeenCalledWith(SIGNED)
     expect(sendResponse).toHaveBeenCalledWith({
       ok: true,
-      data: expect.objectContaining({ memo_id: '12345' }),
+      data: expect.objectContaining({
+        memo_id: '12345',
+        pool_address: 'GPOOL',
+        widget_url: SIGNED,
+      }),
     })
   })
 
-  it('maps unsigned live MoonPay failures to moonpay_unsigned_url', async () => {
-    getAccounts.mockResolvedValue({
-      accounts: [passkeyAccount()],
-      activeAccountId: 'acc-1',
-    })
-    createDepositIntent.mockResolvedValue({
-      intent_id: 'i1',
-      memo_id: '12345',
-      pool_address: 'GPOOL',
-      expires_at: '2026-01-01T00:00:00Z',
-    })
-    openMoonPayBuyTab.mockRejectedValue(
-      new Error(
-        'MoonPay live URLs with walletAddress require a server-signed signature (missing widget_url)'
-      )
+  it('does not open MoonPay when the widget-url call fails', async () => {
+    getAccounts.mockResolvedValue({ accounts: [passkeyAccount()], activeAccountId: 'acc-1' })
+    createMoonPayWidgetUrl.mockRejectedValue(
+      new BackendError('smart_account_address is not registered to the caller', {
+        status: 400,
+        code: 'VALIDATION_ERROR',
+      })
     )
 
     await expect(
-      tryHandleDepositMessage(
-        {
-          type: 'CREATE_DEPOSIT_INTENT',
-          payload: { accountId: 'acc-1', openMoonPay: true },
-        },
-        vi.fn(),
-        (data) => ({ ok: true, data })
-      )
-    ).rejects.toMatchObject({ code: 'moonpay_unsigned_url' } satisfies Partial<BackendError>)
+      tryHandleDepositMessage(moonPayMessage(), vi.fn(), (data) => ({ ok: true, data }))
+    ).rejects.toMatchObject({ status: 400, message: expect.stringMatching(/not registered/) })
+    expect(openMoonPayWidgetTab).not.toHaveBeenCalled()
+    expect(createDepositIntent).not.toHaveBeenCalled()
+  })
+
+  it('does not open MoonPay when the API returns no widget_url', async () => {
+    getAccounts.mockResolvedValue({ accounts: [passkeyAccount()], activeAccountId: 'acc-1' })
+    createMoonPayWidgetUrl.mockResolvedValue({
+      intent_id: 'i1',
+      memo_id: '12345',
+      pool_address: 'GPOOL',
+      expires_at: '2026-12-15T12:00:00Z',
+    })
+
+    await expect(
+      tryHandleDepositMessage(moonPayMessage(), vi.fn(), (data) => ({ ok: true, data }))
+    ).rejects.toMatchObject({ code: 'moonpay_missing_widget_url' } satisfies Partial<BackendError>)
+    expect(openMoonPayWidgetTab).not.toHaveBeenCalled()
   })
 
   it('opens Transak with backend widget_url and forwards provider options', async () => {
@@ -234,7 +262,7 @@ describe('tryHandleDepositMessage', () => {
     expect(openTransakBuyTab).toHaveBeenCalledWith({
       widgetUrl: 'https://global-stg.transak.com?sessionId=abc',
     })
-    expect(openMoonPayBuyTab).not.toHaveBeenCalled()
+    expect(openMoonPayWidgetTab).not.toHaveBeenCalled()
     expect(sendResponse).toHaveBeenCalledWith({
       ok: true,
       data: expect.objectContaining({ memo_id: '12345' }),

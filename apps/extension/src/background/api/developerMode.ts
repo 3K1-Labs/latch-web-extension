@@ -76,12 +76,6 @@ export async function assertDeploymentHealth(
 export async function applyDeveloperMode(enabled: boolean): Promise<void> {
   if (enabled) {
     const staging = stagingLatchApiBaseUrl()
-    if (!staging) {
-      throw new BackendError(
-        'Developer mode requires PLASMO_PUBLIC_LATCH_STAGING_API_URL. Expected network "testnet". Developer mode was not changed.',
-        { code: 'developer_mode_network' }
-      )
-    }
     await assertDeploymentHealth(staging, 'testnet')
     await setDeveloperMode(true)
     clearCachedActiveNetwork()

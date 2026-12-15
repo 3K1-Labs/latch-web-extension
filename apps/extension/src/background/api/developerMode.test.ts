@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { getDeveloperMode, setDeveloperMode } from '../storage'
 import { latchFetch } from './client'
-import { latchApiBaseUrl, latchMarketApiBaseUrl } from './config'
+import { DEFAULT_LATCH_STAGING_API_URL, latchApiBaseUrl, latchMarketApiBaseUrl } from './config'
 import { applyDeveloperMode } from './developerMode'
 import { v1Fetch } from './v1Client'
 
@@ -42,14 +42,20 @@ describe('developer mode API base', () => {
     expect(await latchMarketApiBaseUrl()).toBe(`${STAGING}/v1`)
   })
 
-  it('does not fetch when developer mode is on and staging URL is empty', async () => {
+  it('uses latch-api-testnet when developer mode is on and staging URL is unset', async () => {
+    vi.stubEnv('PLASMO_PUBLIC_LATCH_API_URL', PRODUCTION)
     vi.stubEnv('PLASMO_PUBLIC_LATCH_STAGING_API_URL', '')
     await setDeveloperMode(true)
-    const fetchMock = vi.fn()
-    vi.stubGlobal('fetch', fetchMock)
-    await expect(latchApiBaseUrl()).rejects.toThrow(/PLASMO_PUBLIC_LATCH_STAGING_API_URL/)
-    expect(fetchMock).not.toHaveBeenCalled()
-    expect(await getDeveloperMode()).toBe(true)
+    expect(await latchApiBaseUrl()).toBe(DEFAULT_LATCH_STAGING_API_URL)
+    expect(DEFAULT_LATCH_STAGING_API_URL).toBe('https://latch-api-testnet.onrender.com')
+    expect(await latchMarketApiBaseUrl()).toBe(`${DEFAULT_LATCH_STAGING_API_URL}/v1`)
+  })
+
+  it('keeps the production URL when developer mode is off and staging URL is unset', async () => {
+    vi.stubEnv('PLASMO_PUBLIC_LATCH_API_URL', PRODUCTION)
+    vi.stubEnv('PLASMO_PUBLIC_LATCH_STAGING_API_URL', '')
+    await setDeveloperMode(false)
+    expect(await latchApiBaseUrl()).toBe(PRODUCTION)
   })
 
   it('writes the flag only when health reports the required network', async () => {
