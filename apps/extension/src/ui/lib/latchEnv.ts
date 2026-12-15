@@ -55,3 +55,12 @@ export function webauthnVerifierAddressFromEnv(network: Network = 'testnet'): st
   const trimmed = raw.trim()
   return trimmed.length > 0 ? trimmed : undefined
 }
+
+/**
+ * Context rules UI (Permissions: allowances, sessions, rule list). Build-time flag, default off.
+ * Plasmo inlines `process.env.PLASMO_PUBLIC_*`; keep the direct reference.
+ */
+export function contextRulesEnabled(): boolean {
+  const raw = process.env.PLASMO_PUBLIC_CONTEXT_RULES_ENABLED as string | undefined
+  return typeof raw === 'string' && ['1', 'true', 'yes', 'on'].includes(raw.trim().toLowerCase())
+}

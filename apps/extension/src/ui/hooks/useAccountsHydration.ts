@@ -47,6 +47,9 @@ export function useAccountsHydration({
   const [activeNetwork, setActiveNetwork] = useState<'testnet' | 'mainnet'>('testnet')
   const [networkLabel, setNetworkLabel] = useState('Stellar Testnet')
   const [developerMode, setDeveloperMode] = useState(false)
+  /** Which testnet latch-api developer mode uses, and the preview host this build offers. */
+  const [developerApiTarget, setDeveloperApiTarget] = useState<'staging' | 'preview'>('staging')
+  const [previewApiHost, setPreviewApiHost] = useState<string | null>(null)
 
   const activeAccount = useMemo(
     () => accounts.find((a) => a.id === activeAccountId) ?? accounts[0],
@@ -107,7 +110,10 @@ export function useAccountsHydration({
           type: 'GET_ACTIVE_NETWORK',
           payload: undefined,
         }),
-        sendToBackground<undefined, { enabled: boolean }>({
+        sendToBackground<
+          undefined,
+          { enabled: boolean; target?: 'staging' | 'preview'; previewApiHost?: string | null }
+        >({
           type: 'GET_DEVELOPER_MODE',
           payload: undefined,
         }),
@@ -119,7 +125,11 @@ export function useAccountsHydration({
             (netRes.data.network === 'mainnet' ? 'Stellar Mainnet' : 'Stellar Testnet')
         )
       }
-      if (modeRes.ok && modeRes.data) setDeveloperMode(modeRes.data.enabled === true)
+      if (modeRes.ok && modeRes.data) {
+        setDeveloperMode(modeRes.data.enabled === true)
+        setDeveloperApiTarget(modeRes.data.target === 'preview' ? 'preview' : 'staging')
+        setPreviewApiHost(modeRes.data.previewApiHost ?? null)
+      }
     } catch (e) {
       logLatchError('hydrate:network', e)
     }
@@ -281,6 +291,8 @@ export function useAccountsHydration({
     activeNetwork,
     setActiveNetwork,
     developerMode,
+    developerApiTarget,
+    previewApiHost,
     refreshDeployment,
     networkLabel,
     setNetworkLabel,

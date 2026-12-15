@@ -21,17 +21,23 @@ function isUnsettledError(e: unknown): boolean {
  */
 export async function confirmWithSettlementRetry<T>(
   run: () => Promise<T>,
-  opts?: { attempts?: number; delayMs?: number }
+  opts?: {
+    attempts?: number
+    delayMs?: number
+    /** Extra errors worth another attempt (e.g. `rule_index_failed`). */
+    alsoRetry?: (e: unknown) => boolean
+  }
 ): Promise<T> {
   const attempts = opts?.attempts ?? CONFIRM_ATTEMPTS
   const delayMs = opts?.delayMs ?? CONFIRM_RETRY_DELAY_MS
+  const retryable = (e: unknown) => isUnsettledError(e) || (opts?.alsoRetry?.(e) ?? false)
 
   let lastError: unknown
   for (let attempt = 0; attempt < attempts; attempt++) {
     try {
       return await run()
     } catch (e) {
-      if (!isUnsettledError(e)) throw e
+      if (!retryable(e)) throw e
       lastError = e
       if (attempt < attempts - 1) {
         await new Promise((resolve) => setTimeout(resolve, delayMs))

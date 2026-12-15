@@ -5,7 +5,6 @@ import {
   createMultisigDraft,
   createMultisigProposal,
   deployMultisigDraft,
-  executeMultisigProposal,
   getActiveMultisigDraft,
   getMultisigDraftByInviteToken,
   getMultisigProposal,
@@ -41,6 +40,7 @@ import {
   setMultisigDraftMeta,
 } from '../storage'
 import { addExistingMultisigAccount } from './addExistingAccount'
+import { executeMultisigProposalInBackground } from './executeProposal'
 import {
   ensureMultisigAccountRegisteredForSession,
   syncLocalMultisigAccountsFromBackend,
@@ -216,8 +216,8 @@ export async function tryHandleMultisigMessage(
       return true
     }
     case 'MULTISIG_EXECUTE_PROPOSAL': {
-      const req = message.payload as { proposalId: string }
-      const data = await executeMultisigProposal(req.proposalId)
+      const req = message.payload as { proposalId: string; ruleChange?: boolean }
+      const data = await executeMultisigProposalInBackground(req)
       sendResponse(ok(data))
       return true
     }

@@ -25,6 +25,9 @@ export type Route =
   | 'multisigWallets'
   | 'accountSigners'
   | 'addBackupPasskey'
+  | 'accessRules'
+  | 'grantAllowance'
+  | 'multisigSigners'
   | 'importSeed'
   | 'importSeedEncrypt'
   | 'unlockMnemonic'
@@ -57,6 +60,8 @@ export function routeKeepsUiMountedForWebauthn(route: Route): boolean {
     route === 'multisigProposalDetail' ||
     route === 'accountSigners' ||
     route === 'addBackupPasskey' ||
+    route === 'accessRules' ||
+    route === 'grantAllowance' ||
     route === 'fund'
   )
 }
@@ -107,6 +112,12 @@ export function isOnboardingOnlyRoute(route: Route): boolean {
 
 /** Backup passkey signer management for the active passkey wallet. */
 export const SIGNER_ROUTES: Route[] = ['accountSigners', 'addBackupPasskey']
+
+/**
+ * Permissions (context rules): the rule list, the allowance grant flow, and multisig signer /
+ * threshold changes (proposals).
+ */
+export const RULE_ROUTES: Route[] = ['accessRules', 'grantAllowance', 'multisigSigners']
 
 export const MULTISIG_ROUTES: Route[] = [
   'createMultisig',

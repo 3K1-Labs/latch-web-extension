@@ -43,6 +43,7 @@ import { closeWalletSurface, openSidePanel, setDefaultSurface } from './lib/uiSu
 import {
   MULTISIG_ROUTES,
   ROUTES_GATED_BY_MNEMONIC_UNLOCK,
+  RULE_ROUTES,
   SIGNER_ROUTES,
   resolveMainRoute,
   routeKeepsUiMountedForWebauthn,
@@ -55,6 +56,9 @@ import { useUiSurfacePreference } from './hooks/useUiSurfacePreference'
 import { useAccountsHydration } from './hooks/useAccountsHydration'
 import { usePortfolioAndHistory } from './hooks/usePortfolioAndHistory'
 import { AccountSignersRouteViews } from './signers/AccountSignersRouteViews'
+import { AccessRulesRouteViews } from './rules/AccessRulesRouteViews'
+import { MultisigSignersRouteViews } from './multisig/MultisigSignersRouteViews'
+import { contextRulesEnabled } from './lib/latchEnv'
 import { SwapRouteViews, type SwapOverlayFlags } from './swap/SwapRouteViews'
 import { SendRouteViews } from './send/SendRouteViews'
 import type { SendStep } from './types/send'
@@ -97,6 +101,7 @@ export function LatchRoot({ surface }: { surface: Surface }) {
       else if (pending.kind === 'dapp') setRoute('dappApproval')
       else if (pending.kind === 'multisigApprove') setRoute('multisigProposalDetail')
       else if (pending.kind === 'accountSigners') setRoute('accountSigners')
+      else if (pending.kind === 'accessRules') setRoute('accessRules')
     })()
   }, [surface])
 
@@ -113,6 +118,8 @@ export function LatchRoot({ surface }: { surface: Surface }) {
     activeNetwork,
     networkLabel,
     developerMode,
+    developerApiTarget,
+    previewApiHost,
     refreshDeployment,
     activeAccount,
     activeAccountLabel,
@@ -159,6 +166,8 @@ export function LatchRoot({ surface }: { surface: Surface }) {
     parseMultisigJoinTokenFromLocation()
   )
   const [multisigDetailProposalId, setMultisigDetailProposalId] = useState<string | null>(null)
+  /** The dApp request on screen uses the redesign (Grant session). */
+  const [dappRedesigned, setDappRedesigned] = useState(false)
   const [multisigProposals, setMultisigProposals] = useState<MultisigProposal[]>([])
   const [, setMultisigBannerDismissedIds] = useState<string[]>([])
 
@@ -337,6 +346,7 @@ export function LatchRoot({ surface }: { surface: Surface }) {
   const multisigRoutes = MULTISIG_ROUTES
   const isMultisigRoute = multisigRoutes.includes(route as Route)
   const isSignerRoute = SIGNER_ROUTES.includes(route as Route)
+  const isRuleRoute = RULE_ROUTES.includes(route as Route)
 
   const showDeveloperBanner =
     developerMode &&
@@ -361,6 +371,8 @@ export function LatchRoot({ surface }: { surface: Surface }) {
         route === 'explore' ||
         isMultisigRoute ||
         isSignerRoute ||
+        isRuleRoute ||
+        (route === 'dappApproval' && dappRedesigned) ||
         (route === 'send' && REDESIGNED_SEND_STEPS.has(sendStep))
           ? 'bg-[#020202]'
           : 'bg-bg',
@@ -375,7 +387,9 @@ export function LatchRoot({ surface }: { surface: Surface }) {
       >
         {showDeveloperBanner ? (
           <p className="relative z-[60] -mx-6 mb-2 bg-[#222121] px-6 py-2 text-center text-sm text-[#FFAD00]">
-            Developer mode — testnet, funds have no value
+            {developerApiTarget === 'preview'
+              ? `Feature preview — ${previewApiHost ?? 'test backend'}, testnet`
+              : 'Developer mode — testnet, funds have no value'}
           </p>
         ) : null}
         {showTopHeader ? (
@@ -457,6 +471,7 @@ export function LatchRoot({ surface }: { surface: Surface }) {
               registerClearPending={(clear) => {
                 clearDappPendingRef.current = clear
               }}
+              onRedesignedChange={setDappRedesigned}
             />
 
             {!loading && showOnboardingTabPrompt ? (
@@ -521,6 +536,39 @@ export function LatchRoot({ surface }: { surface: Surface }) {
                   accounts={accounts}
                   onSetRoute={(r) => setRoute(r as Route)}
                 />
+              </div>
+            ) : null}
+
+            {!loading && !showOnboardingTabPrompt && isRuleRoute ? (
+              <div
+                className={[
+                  routeContentMarginClass,
+                  'flex min-h-0 flex-1 flex-col animate-screenIn',
+                  flowHeightClass,
+                ].join(' ')}
+              >
+                {route === 'multisigSigners' ? (
+                  <MultisigSignersRouteViews
+                    activeAccount={activeAccount}
+                    accounts={accounts}
+                    onSetRoute={(r) => setRoute(r as Route)}
+                    onOpenProposal={(id) => {
+                      setMultisigDetailProposalId(id)
+                      setRoute('multisigProposalDetail')
+                    }}
+                    onRefreshAccounts={async () => {
+                      await refreshAccounts()
+                    }}
+                  />
+                ) : (
+                  <AccessRulesRouteViews
+                    route={route}
+                    surface={surface}
+                    activeAccount={activeAccount}
+                    portfolioRows={portfolioRows}
+                    onSetRoute={(r) => setRoute(r as Route)}
+                  />
+                )}
               </div>
             ) : null}
 
@@ -671,6 +719,14 @@ export function LatchRoot({ surface }: { surface: Surface }) {
                               }
                             : undefined
                         }
+                        onOpenAccessRules={
+                          contextRulesEnabled()
+                            ? () => {
+                                setPage('main')
+                                setRoute('accessRules')
+                              }
+                            : undefined
+                        }
                         onOpenMultisigProposals={
                           activeAccount?.mode === 'multisig'
                             ? () => {
@@ -686,6 +742,8 @@ export function LatchRoot({ surface }: { surface: Surface }) {
                         recentRecipients={recentRecipients}
                         knownNamesByAddress={ownWalletNames}
                         developerModeEnabled={developerMode}
+                        developerApiTarget={developerApiTarget}
+                        previewApiHost={previewApiHost}
                         onDeveloperModeApplied={async () => {
                           try {
                             await refreshDeployment()

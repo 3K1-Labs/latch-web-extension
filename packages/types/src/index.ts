@@ -583,6 +583,8 @@ export interface BackendWebauthnAuthenticationFinishRequest {
 export interface BackendSessionAccount {
   smartAccountAddress: string
   credentialId?: string
+  /** Passkey name from the API's recovery index, when the API returns it. */
+  label?: string
   deployed?: boolean
   createdAt?: number
   [k: string]: unknown
@@ -597,13 +599,69 @@ export interface BackendWebauthnAuthenticationFinishResponse {
   keyDataHex: string
   deployed: boolean
   activeCredentialId?: string
+  /**
+   * Name of the passkey that signed in (e.g. `Savings (Latch 3)`), from the API's
+   * recovery index. Optional until LATCH_BACKEND_WEBAUTHN_FINISH_LABEL.md §7 ships.
+   */
+  label?: string
   accounts: BackendSessionAccount[]
   [k: string]: unknown
 }
 
 export type DappPermission = 'getPublicKey' | 'signTransaction'
 
-export type PendingDappRequestKind = DappPermission | 'externalSignReview'
+/** `sessionGrant`: a dApp asked for a session key rule (`window.latch.requestSession`). */
+export type PendingDappRequestKind = DappPermission | 'externalSignReview' | 'sessionGrant'
+
+/**
+ * `window.latch.requestSession(params)`: let the dApp's own ed25519 key call the listed functions
+ * on one contract until the session expires. The dApp keeps the private key, signs auth entries
+ * with `context_rule_ids = [ruleId]`, and submits and pays fees itself.
+ */
+export interface RequestSessionParams {
+  /** C-address the session may call. */
+  targetContract: string
+  /** The dApp's session key: G-address or 64-hex ed25519 public key. */
+  sessionPublicKey: string
+  /** 1–10 function names (letters, digits, underscore; ≤ 32 chars each). */
+  allowedFns: string[]
+  /** 600 (10 min) … 2,592,000 (30 days). */
+  durationSeconds: number
+}
+
+export interface RequestSessionResponse {
+  ruleId: number
+  /** Expiry ledger. `null` for an existing rule with no expiry. */
+  validUntilLedger: number | null
+  smartAccountAddress: string
+  /** The same session already existed; nothing was signed. */
+  alreadyConfigured?: boolean
+}
+
+/** One session this site was granted (from `window.latch.getSessions()`). */
+export interface DappSessionGrant {
+  ruleId: number
+  smartAccountAddress: string
+  targetContract: string
+  allowedFns: string[]
+  /** Approximate (ledger based); RFC 3339. */
+  expiresAtEstimate: string | null
+}
+
+export interface DappRequestSessionPayload {
+  origin: string
+  request: RequestSessionParams
+}
+
+export interface DappGetSessionsResponse {
+  sessions: DappSessionGrant[]
+}
+
+/** Popup → background: the user approved a pending `sessionGrant` request. */
+export interface DappApproveSessionRequest {
+  requestId: string
+  surface?: 'popup' | 'sidepanel'
+}
 
 /** Lifecycle of a dApp connect/sign approval (persisted; survives MV3 SW restart). */
 export type DappRequestStatus = 'awaiting_user' | 'signing' | 'approved' | 'rejected' | 'expired'
@@ -620,6 +678,12 @@ export interface PendingDappRequest {
   prepared?: import('./externalSign').PrepareSignResponse
   localReview?: import('./externalSign').ExternalSignLocalReview
   source?: import('./externalSign').ExternalSignSource
+  /** `sessionGrant`: the validated parameters the user reviews and the background signs. */
+  sessionRequest?: RequestSessionParams
+  /** `sessionGrant`: the wallet that was active when the site asked; it signs the rule. */
+  sessionAccountAddress?: string
+  /** `sessionGrant`: set when approved. */
+  sessionResult?: RequestSessionResponse
   /** Terminal decision fields (set when approved/rejected/expired). */
   errorMessage?: string
   errorCode?: string
@@ -645,6 +709,7 @@ export interface ResolvePendingDappRequest {
   txHash?: string
   signedAuthEntry?: string
   signedTxXdr?: string
+  sessionResult?: RequestSessionResponse
 }
 
 /** Content-script poll for a previously enqueued connect/sign request. */
@@ -658,6 +723,7 @@ export interface DappPollRequestResultResponse {
   status: DappRequestStatus
   publicKey?: string
   response?: SignTransactionResponse
+  session?: RequestSessionResponse
   error?: { message: string; code?: string }
 }
 
@@ -792,11 +858,21 @@ export interface DepositIntent {
   expires_at: string
   /**
    * Server-built on-ramp widget URL (snake_case from Latch API).
-   * MoonPay: HMAC-signed buy URL.
+   * MoonPay: signed buy URL from POST /v1/on-ramp/moonpay/widget-url.
    */
   widget_url?: string
   /** Server-built on-ramp widget URL (camelCase alias). */
   widgetUrl?: string
+}
+
+/** `data` of POST /v1/on-ramp/moonpay/widget-url: a signed MoonPay link plus the intent it pays into. */
+export interface MoonPayWidget {
+  /** Open unchanged: the signature covers the exact query string, and the link is tied to the caller's IP. */
+  widget_url: string
+  intent_id: string
+  memo_id: string
+  pool_address: string
+  expires_at: string
 }
 
 export interface DepositForward {
@@ -820,7 +896,10 @@ export interface DepositStatus {
 
 export interface CreateDepositIntentRequest {
   accountId: string
-  /** When true, background opens the MoonPay buy tab after minting the intent. */
+  /**
+   * When true, background asks latch-api for a signed MoonPay link (which mints the intent)
+   * and opens it. No link means an error; MoonPay is never opened with an unsigned URL.
+   */
   openMoonPay?: boolean
 }
 
@@ -865,6 +944,9 @@ export type MessageType =
   | 'DAPP_GET_PUBLIC_KEY'
   | 'DAPP_SIGN_TRANSACTION'
   | 'DAPP_OPEN_SIGN_REQUEST'
+  | 'DAPP_REQUEST_SESSION'
+  | 'DAPP_GET_SESSIONS'
+  | 'DAPP_APPROVE_SESSION'
   | 'DAPP_DISCONNECT'
   | 'DAPP_PAGE_SESSION_START'
   | 'MIGRATION_DISCOVER'
@@ -902,6 +984,9 @@ export type MessageType =
   | 'EXECUTE_MULTISIG_PASSKEY_APPROVE'
   | 'RECORD_KNOWN_SAC_PROBE'
   | 'LIST_ACCOUNT_SIGNERS'
+  | 'RULES_LIST'
+  | 'RULE_EXECUTE_CHANGE'
+  | 'RULE_RESUME_CONFIRM'
   | 'CHECK_SIGNER_PROOF'
   | 'ATTACH_BACKUP_PASSKEY'
   | 'EXECUTE_ADD_BACKUP_SIGNER'
@@ -1026,6 +1111,9 @@ export type BackgroundRequestPayloadByType = {
   DAPP_GET_PUBLIC_KEY: GetDappPermissionsRequest
   DAPP_SIGN_TRANSACTION: DappSignTransactionRequest
   DAPP_OPEN_SIGN_REQUEST: import('./externalSign').DappOpenSignRequestPayload
+  DAPP_REQUEST_SESSION: DappRequestSessionPayload
+  DAPP_GET_SESSIONS: GetDappPermissionsRequest
+  DAPP_APPROVE_SESSION: DappApproveSessionRequest
   DAPP_DISCONNECT: DappDisconnectRequest
   DAPP_PAGE_SESSION_START: DappPageSessionStartRequest
   MIGRATION_DISCOVER: MigrationDiscoverRequest
@@ -1046,7 +1134,7 @@ export type BackgroundRequestPayloadByType = {
   GET_ACTIVE_NETWORK: undefined
   SET_ACTIVE_NETWORK: { network: Network }
   GET_DEVELOPER_MODE: undefined
-  SET_DEVELOPER_MODE: { enabled: boolean }
+  SET_DEVELOPER_MODE: { enabled: boolean; target?: 'staging' | 'preview' }
   PING_EXTENSION: undefined
   CANCEL_REQUEST: CancelRequest
   GET_SWAP_TOKEN_CATALOG: import('./swap').GetSwapTokenCatalogRequest
@@ -1123,6 +1211,9 @@ export type BackgroundRequestPayloadByType = {
   }
   RECORD_KNOWN_SAC_PROBE: RecordKnownSacProbeRequest
   LIST_ACCOUNT_SIGNERS: import('./accountSigners').ListAccountSignersRequest | undefined
+  RULES_LIST: import('./contextRules').RulesListRequest | undefined
+  RULE_EXECUTE_CHANGE: import('./contextRules').ExecuteRuleChangeRequest
+  RULE_RESUME_CONFIRM: import('./contextRules').RuleResumeConfirmRequest | undefined
   CHECK_SIGNER_PROOF: import('./accountSigners').CheckSignerProofRequest | undefined
   ATTACH_BACKUP_PASSKEY: import('./accountSigners').AttachBackupPasskeyRequest
   EXECUTE_ADD_BACKUP_SIGNER: import('./accountSigners').ExecuteAddBackupSignerRequest
@@ -1153,7 +1244,7 @@ export type BackgroundRequestPayloadByType = {
   MULTISIG_APPROVE_DELEGATED_BEGIN: import('./multisig').MultisigApproveDelegatedBeginRequest
   MULTISIG_APPROVE_DELEGATED_FINISH: import('./multisig').MultisigApproveDelegatedFinishRequest
   MULTISIG_APPROVE_WEBAUTHN: import('./multisig').MultisigApproveWebauthnRequest
-  MULTISIG_EXECUTE_PROPOSAL: import('./multisig').MultisigProposalIdRequest
+  MULTISIG_EXECUTE_PROPOSAL: import('./multisig').MultisigExecuteProposalRequest
   MULTISIG_REFRESH_PROPOSAL: import('./multisig').MultisigProposalIdRequest
   MULTISIG_CREATE_LOCAL_ACCOUNT: import('./multisig').CreateMultisigAccountParams
   MULTISIG_GET_PENDING_INVITES: undefined
@@ -1252,6 +1343,9 @@ export type BackgroundResponseDataByType = {
   DAPP_GET_PUBLIC_KEY: DappGetPublicKeyResponse
   DAPP_SIGN_TRANSACTION: DappSignTransactionResponse
   DAPP_OPEN_SIGN_REQUEST: undefined
+  DAPP_REQUEST_SESSION: DappRequestPendingResponse
+  DAPP_GET_SESSIONS: DappGetSessionsResponse
+  DAPP_APPROVE_SESSION: RequestSessionResponse
   DAPP_DISCONNECT: undefined
   DAPP_PAGE_SESSION_START: undefined
   MIGRATION_DISCOVER: MigrationDiscovery
@@ -1271,7 +1365,13 @@ export type BackgroundResponseDataByType = {
   RUN_EXTERNAL_SIGN_FLOW: import('./externalSign').ExternalSignResult
   GET_ACTIVE_NETWORK: { network: Network; networkLabel: string }
   SET_ACTIVE_NETWORK: { network: Network; networkLabel: string }
-  GET_DEVELOPER_MODE: { enabled: boolean }
+  GET_DEVELOPER_MODE: {
+    enabled: boolean
+    /** Which testnet latch-api developer mode uses. */
+    target: 'staging' | 'preview'
+    /** Host of the feature-preview latch-api, or null when this build has none. */
+    previewApiHost: string | null
+  }
   SET_DEVELOPER_MODE: { enabled: boolean }
   PING_EXTENSION: { connected: true }
   CANCEL_REQUEST: undefined
@@ -1301,6 +1401,9 @@ export type BackgroundResponseDataByType = {
   EXECUTE_MULTISIG_PASSKEY_APPROVE: import('./multisig').MultisigProposalDetail
   RECORD_KNOWN_SAC_PROBE: undefined
   LIST_ACCOUNT_SIGNERS: import('./accountSigners').ListAccountSignersResponse
+  RULES_LIST: import('./contextRules').RulesListResponse
+  RULE_EXECUTE_CHANGE: import('./contextRules').ExecuteRuleChangeResponse
+  RULE_RESUME_CONFIRM: import('./contextRules').RuleResumeConfirmResponse
   CHECK_SIGNER_PROOF: import('./accountSigners').CheckSignerProofResponse
   ATTACH_BACKUP_PASSKEY: import('./accountSigners').AttachBackupPasskeyResponse
   EXECUTE_ADD_BACKUP_SIGNER: import('./accountSigners').ExecuteAddBackupSignerResponse
@@ -1383,3 +1486,4 @@ export * from './swap'
 export * from './multisig'
 export * from './cosign'
 export * from './accountSigners'
+export * from './contextRules'

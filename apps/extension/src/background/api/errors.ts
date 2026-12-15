@@ -9,6 +9,11 @@ const API_ERROR_COPY: Record<string, string> = {
     "This passkey isn't a signer on this wallet. Sign in with a passkey that is.",
   network_mismatch: DEPLOYMENT_NETWORK_MISMATCH_MESSAGE,
   NETWORK_MISMATCH: DEPLOYMENT_NETWORK_MISMATCH_MESSAGE,
+  // Context rules (latch-api a943f0c+). Rule-route copy lives in ui/rules/ruleErrors.ts.
+  no_usable_rule: 'This wallet has no key that can make this change.',
+  rules_changed: "Your wallet's permissions changed. Review and sign again.",
+  rule_limit_reached: 'This wallet has reached the maximum number of rules, signers or policies.',
+  no_default_rule: "This wallet's main key rule is missing or expired.",
 }
 
 function messageForCode(code: string | undefined, message: string): string {

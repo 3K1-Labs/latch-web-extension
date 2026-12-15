@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   MAX_XDR_CHARS,
+  parseDappRequestSessionPayload,
   parsePublicDappPayload,
   PublicDappPayloadError,
   tryParsePublicDappPayload,
@@ -196,5 +197,48 @@ describe('parsePublicDappPayload', () => {
       expect(result.error.code).toBe('validation_error')
       expect(result.error.message).toMatch(/request/)
     }
+  })
+})
+
+describe('parseDappRequestSessionPayload', () => {
+  const base = {
+    origin: 'https://app.example',
+    request: {
+      targetContract: 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC',
+      sessionPublicKey: 'GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H',
+      allowedFns: ['play', 'claim_reward'],
+      durationSeconds: 3600,
+    },
+  }
+  const withRequest = (patch: Record<string, unknown>) => ({
+    ...base,
+    request: { ...base.request, ...patch },
+  })
+
+  it('accepts a valid request (G-address or 64-hex key)', () => {
+    expect(parseDappRequestSessionPayload(base).request).toEqual(base.request)
+    expect(
+      parseDappRequestSessionPayload(withRequest({ sessionPublicKey: 'ab'.repeat(32) })).request
+        .sessionPublicKey
+    ).toBe('ab'.repeat(32))
+  })
+
+  it.each([
+    [
+      'bad contract',
+      { targetContract: 'GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H' },
+    ],
+    ['bad key', { sessionPublicKey: 'xyz' }],
+    ['no functions', { allowedFns: [] }],
+    ['too many functions', { allowedFns: Array.from({ length: 11 }, (_, i) => `f${i}`) }],
+    ['bad function name', { allowedFns: ['transfer()'] }],
+    ['function name too long', { allowedFns: ['a'.repeat(33)] }],
+    ['duplicate function', { allowedFns: ['play', 'play'] }],
+    ['too short', { durationSeconds: 599 }],
+    ['too long', { durationSeconds: 2_592_001 }],
+    ['not an integer', { durationSeconds: 600.5 }],
+    ['extra field', { extra: 1 }],
+  ])('rejects %s', (_label, patch) => {
+    expect(() => parseDappRequestSessionPayload(withRequest(patch))).toThrow(PublicDappPayloadError)
   })
 })

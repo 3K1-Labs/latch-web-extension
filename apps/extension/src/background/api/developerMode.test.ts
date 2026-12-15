@@ -1,13 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { getDeveloperMode, setDeveloperMode } from '../storage'
+import {
+  getDeveloperApiTarget,
+  getDeveloperMode,
+  setDeveloperApiTarget,
+  setDeveloperMode,
+} from '../storage'
 import { latchFetch } from './client'
-import { latchApiBaseUrl, latchMarketApiBaseUrl } from './config'
+import { DEFAULT_LATCH_STAGING_API_URL, latchApiBaseUrl, latchMarketApiBaseUrl } from './config'
 import { applyDeveloperMode } from './developerMode'
 import { v1Fetch } from './v1Client'
 
 const STAGING = 'https://staging.example'
 const PRODUCTION = 'https://latch-backend.onrender.com'
+const PREVIEW = 'https://preview.example'
 
 function jsonResponse(body: unknown, status = 200): Response {
   return {
@@ -20,7 +26,8 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 describe('developer mode API base', () => {
-  afterEach(() => {
+  afterEach(async () => {
+    await setDeveloperApiTarget('staging')
     vi.unstubAllEnvs()
     vi.unstubAllGlobals()
     vi.useRealTimers()
@@ -42,14 +49,20 @@ describe('developer mode API base', () => {
     expect(await latchMarketApiBaseUrl()).toBe(`${STAGING}/v1`)
   })
 
-  it('does not fetch when developer mode is on and staging URL is empty', async () => {
+  it('uses latch-api-testnet when developer mode is on and staging URL is unset', async () => {
+    vi.stubEnv('PLASMO_PUBLIC_LATCH_API_URL', PRODUCTION)
     vi.stubEnv('PLASMO_PUBLIC_LATCH_STAGING_API_URL', '')
     await setDeveloperMode(true)
-    const fetchMock = vi.fn()
-    vi.stubGlobal('fetch', fetchMock)
-    await expect(latchApiBaseUrl()).rejects.toThrow(/PLASMO_PUBLIC_LATCH_STAGING_API_URL/)
-    expect(fetchMock).not.toHaveBeenCalled()
-    expect(await getDeveloperMode()).toBe(true)
+    expect(await latchApiBaseUrl()).toBe(DEFAULT_LATCH_STAGING_API_URL)
+    expect(DEFAULT_LATCH_STAGING_API_URL).toBe('https://latch-api-testnet.onrender.com')
+    expect(await latchMarketApiBaseUrl()).toBe(`${DEFAULT_LATCH_STAGING_API_URL}/v1`)
+  })
+
+  it('keeps the production URL when developer mode is off and staging URL is unset', async () => {
+    vi.stubEnv('PLASMO_PUBLIC_LATCH_API_URL', PRODUCTION)
+    vi.stubEnv('PLASMO_PUBLIC_LATCH_STAGING_API_URL', '')
+    await setDeveloperMode(false)
+    expect(await latchApiBaseUrl()).toBe(PRODUCTION)
   })
 
   it('writes the flag only when health reports the required network', async () => {
@@ -189,5 +202,64 @@ describe('developer mode API base', () => {
     const secondFailed = expect(second).rejects.toMatchObject({ code: 'timeout' })
     await vi.advanceTimersByTimeAsync(20_000)
     await secondFailed
+  })
+
+  it('uses the preview URL when developer mode targets preview', async () => {
+    vi.stubEnv('PLASMO_PUBLIC_LATCH_API_URL', PRODUCTION)
+    vi.stubEnv('PLASMO_PUBLIC_LATCH_STAGING_API_URL', STAGING)
+    vi.stubEnv('PLASMO_PUBLIC_LATCH_PREVIEW_API_URL', `${PREVIEW}/`)
+    await setDeveloperMode(true)
+    await setDeveloperApiTarget('preview')
+    expect(await latchApiBaseUrl()).toBe(PREVIEW)
+    expect(await latchMarketApiBaseUrl()).toBe(`${PREVIEW}/v1`)
+    await setDeveloperMode(false)
+    expect(await latchApiBaseUrl()).toBe(PRODUCTION)
+  })
+
+  it('does not fetch when preview is selected and the preview URL is empty', async () => {
+    vi.stubEnv('PLASMO_PUBLIC_LATCH_PREVIEW_API_URL', '')
+    vi.stubEnv('PLASMO_PUBLIC_LATCH_STAGING_API_URL', STAGING)
+    await setDeveloperMode(true)
+    await setDeveloperApiTarget('preview')
+    await expect(latchApiBaseUrl()).rejects.toThrow(/PLASMO_PUBLIC_LATCH_PREVIEW_API_URL/)
+  })
+
+  it('switches to preview after its health check and back to staging on turn-off', async () => {
+    vi.stubEnv('PLASMO_PUBLIC_LATCH_API_URL', PRODUCTION)
+    vi.stubEnv('PLASMO_PUBLIC_LATCH_STAGING_API_URL', STAGING)
+    vi.stubEnv('PLASMO_PUBLIC_LATCH_PREVIEW_API_URL', PREVIEW)
+    await setDeveloperMode(false)
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        expect(url).toBe(`${PREVIEW}/health`)
+        return jsonResponse({ status: 'ok', network: 'testnet' })
+      })
+    )
+    await applyDeveloperMode(true, 'preview')
+    expect(await getDeveloperMode()).toBe(true)
+    expect(await getDeveloperApiTarget()).toBe('preview')
+    expect(await latchApiBaseUrl()).toBe(PREVIEW)
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ status: 'ok', network: 'mainnet' }))
+    )
+    await applyDeveloperMode(false)
+    expect(await getDeveloperMode()).toBe(false)
+    expect(await getDeveloperApiTarget()).toBe('staging')
+  })
+
+  it('keeps the current target when the preview health check fails', async () => {
+    vi.stubEnv('PLASMO_PUBLIC_LATCH_STAGING_API_URL', STAGING)
+    vi.stubEnv('PLASMO_PUBLIC_LATCH_PREVIEW_API_URL', PREVIEW)
+    await setDeveloperMode(true)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ status: 'ok', network: 'mainnet' }))
+    )
+    await expect(applyDeveloperMode(true, 'preview')).rejects.toThrow(/testnet/)
+    expect(await getDeveloperApiTarget()).toBe('staging')
   })
 })

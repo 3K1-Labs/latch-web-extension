@@ -177,6 +177,82 @@ describe('executeSendSubmitInBackground', () => {
     expect(ensureSendRulesConfigured).not.toHaveBeenCalled()
   })
 
+  describe('context-rule codes (latch-api a943f0c)', () => {
+    it('no_usable_rule on build runs setup-send-rules, then rebuilds and signs', async () => {
+      const fresh = build('140000', 'fresh')
+      buildSendTx
+        .mockRejectedValueOnce(new BackendError('none', { status: 400, code: 'no_usable_rule' }))
+        .mockResolvedValueOnce(fresh)
+
+      await executeSendSubmitInBackground({ ...base, shownNetworkFee: fee('140000') })
+
+      expect(ensureSendRulesConfigured).toHaveBeenCalledTimes(1)
+      expect(buildSendTx).toHaveBeenCalledTimes(2)
+      expect(signAndSubmit).toHaveBeenCalledWith({ build: fresh, activeAccount: ACCOUNT })
+    })
+
+    it('no_usable_rule that setup cannot fix is surfaced, not looped', async () => {
+      ensureSendRulesConfigured.mockResolvedValue('already_configured')
+      buildSendTx.mockRejectedValue(
+        new BackendError('none', { status: 400, code: 'no_usable_rule' })
+      )
+
+      await expect(executeSendSubmitInBackground({ ...base })).rejects.toMatchObject({
+        code: 'no_usable_rule',
+      })
+      expect(buildSendTx).toHaveBeenCalledTimes(1)
+    })
+
+    it('rules_changed on build rebuilds once without running setup', async () => {
+      const fresh = build('140000', 'fresh')
+      buildSendTx
+        .mockRejectedValueOnce(new BackendError('changed', { status: 409, code: 'rules_changed' }))
+        .mockResolvedValueOnce(fresh)
+
+      await executeSendSubmitInBackground({ ...base, shownNetworkFee: fee('140000') })
+
+      expect(buildSendTx).toHaveBeenCalledTimes(2)
+      expect(ensureSendRulesConfigured).not.toHaveBeenCalled()
+      expect(signAndSubmit).toHaveBeenCalledTimes(1)
+    })
+
+    it('a second rules_changed on build is surfaced', async () => {
+      buildSendTx.mockRejectedValue(
+        new BackendError('changed', { status: 409, code: 'rules_changed' })
+      )
+
+      await expect(executeSendSubmitInBackground({ ...base })).rejects.toMatchObject({
+        code: 'rules_changed',
+      })
+      expect(buildSendTx).toHaveBeenCalledTimes(2)
+      expect(signAndSubmit).not.toHaveBeenCalled()
+    })
+
+    it('rules_changed on submit of the reviewed build sends the user back to review', async () => {
+      await saveReviewedBuild('send', BODY, build('140000'))
+      signAndSubmit.mockRejectedValue(
+        new BackendError('changed', { status: 409, code: 'rules_changed' })
+      )
+
+      await expect(
+        executeSendSubmitInBackground({ ...base, shownNetworkFee: fee('140000'), reviewed: true })
+      ).rejects.toMatchObject({ code: 'review_again' })
+      expect(signAndSubmit).toHaveBeenCalledTimes(1)
+    })
+
+    it('rules_changed on submit of a rebuild never re-signs the old build', async () => {
+      buildSendTx.mockResolvedValue(build('140000'))
+      signAndSubmit.mockRejectedValue(
+        new BackendError('changed', { status: 409, code: 'rules_changed' })
+      )
+
+      await expect(
+        executeSendSubmitInBackground({ ...base, shownNetworkFee: fee('140000') })
+      ).rejects.toMatchObject({ code: 'review_again' })
+      expect(signAndSubmit).toHaveBeenCalledTimes(1)
+    })
+  })
+
   describe('setupSendRulesForAccount', () => {
     it('runs one setup for concurrent calls, and again once it has finished', async () => {
       let release!: (v: 'configured') => void

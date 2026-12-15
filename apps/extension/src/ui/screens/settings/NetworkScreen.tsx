@@ -6,28 +6,44 @@ import radioOnUrl from 'url:../../../../assets/settings/radio-on.svg'
 import { SettingsOptionRow } from './SettingsOptionRow'
 import { SettingsPageHeader } from './SettingsPageHeader'
 
-type NetworkOption = { testnet: boolean; title: string; subtitle: string }
+/** `preview` is testnet against the feature-preview latch-api (developer builds only). */
+export type NetworkChoice = 'mainnet' | 'testnet' | 'preview'
 
-const OPTIONS: NetworkOption[] = [
-  { testnet: false, title: 'Public Network', subtitle: 'Mainnet for real transactions' },
-  { testnet: true, title: 'Testnet', subtitle: 'For testing and development' },
+type NetworkOption = { choice: NetworkChoice; title: string; subtitle: string }
+
+const BASE_OPTIONS: NetworkOption[] = [
+  { choice: 'mainnet', title: 'Public Network', subtitle: 'Mainnet for real transactions' },
+  { choice: 'testnet', title: 'Testnet', subtitle: 'For testing and development' },
 ]
 
 /**
- * Network (Figma 915:39565). Picking the other network hands off to the switch confirmation;
- * the current one is a no-op.
+ * Network (Figma 915:39565). Picking another option hands off to the switch confirmation;
+ * the current one is a no-op. "Testnet · Feature preview" appears only when the build sets
+ * `PLASMO_PUBLIC_LATCH_PREVIEW_API_URL` (a backend branch under test).
  */
 export function NetworkScreen({
   surface,
-  testnetEnabled,
+  current,
+  previewApiHost,
   onSelect,
   onBack,
 }: {
   surface: 'popup' | 'sidepanel'
-  testnetEnabled: boolean
-  onSelect: (testnet: boolean) => void
+  current: NetworkChoice
+  previewApiHost?: string | null
+  onSelect: (choice: NetworkChoice) => void
   onBack: () => void
 }) {
+  const options: NetworkOption[] = previewApiHost
+    ? [
+        ...BASE_OPTIONS,
+        {
+          choice: 'preview',
+          title: 'Testnet · Feature preview',
+          subtitle: previewApiHost,
+        },
+      ]
+    : BASE_OPTIONS
   return (
     <div
       className={[
@@ -42,8 +58,8 @@ export function NetworkScreen({
         role="radiogroup"
         aria-label="Network"
       >
-        {OPTIONS.map((option) => {
-          const selected = option.testnet === testnetEnabled
+        {options.map((option) => {
+          const selected = option.choice === current
           return (
             <button
               key={option.title}
@@ -51,7 +67,7 @@ export function NetworkScreen({
               role="radio"
               aria-checked={selected}
               onClick={() => {
-                if (!selected) onSelect(option.testnet)
+                if (!selected) onSelect(option.choice)
               }}
               className="w-full text-left"
             >

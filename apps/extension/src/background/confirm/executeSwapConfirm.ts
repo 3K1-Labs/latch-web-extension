@@ -22,7 +22,9 @@ import { signAndSubmitBuiltTxInBackground } from '../tx/signBuiltTx'
 import { webauthnVerifierAddressFromEnv } from '../../ui/lib/latchEnv'
 import {
   isNoContextRuleError,
+  isNoUsableRuleError,
   isPrepareSignMissingSetupError,
+  isRulesChangedError,
   isSwapRuleReconfigureError,
   passkeySetupPrerequisiteError,
 } from '../../ui/lib/sendTx'
@@ -142,14 +144,20 @@ export async function executeSwapConfirmInBackground(args: {
       // Rules went missing since review: back to confirm, which sets them up and re-prices.
       // Signing does not build, so a generic 400 here is a real failure, not a setup signal.
       const shape = errShape(e)
-      if (isNoContextRuleError(shape) || isSwapRuleReconfigureError(shape)) {
+      if (
+        isNoContextRuleError(shape) ||
+        isSwapRuleReconfigureError(shape) ||
+        isRulesChangedError(shape)
+      ) {
         throw reviewAgainError('setup_needed')
       }
       throw e
     }
   }
 
+  let rebuiltAfterRulesChanged = false
   for (let attempt = 0; attempt < 5; attempt++) {
+    let phase: 'build' | 'submit' = 'build'
     try {
       const prepared = await runPrepareSwapTx({
         accountId: activeAccount.id,
@@ -163,6 +171,7 @@ export async function executeSwapConfirmInBackground(args: {
       if (networkFeeChanged(args.shownNetworkFee, prepared.networkFee)) {
         throw reviewAgainError('fee_changed')
       }
+      phase = 'submit'
       const submit = await signAndSubmitBuiltTxInBackground({
         build: prepared,
         activeAccount,
@@ -171,6 +180,25 @@ export async function executeSwapConfirmInBackground(args: {
     } catch (e) {
       if (isReviewAgainError(e)) throw e
       const shape = errShape(e)
+      if (isRulesChangedError(shape)) {
+        // Submit: the signed build is stale, so the user reviews a fresh one.
+        if (phase === 'submit') throw reviewAgainError('setup_needed')
+        // Build: the server re-indexed before answering. One rebuild, then surface it.
+        if (!rebuiltAfterRulesChanged) {
+          rebuiltAfterRulesChanged = true
+          continue
+        }
+        throw e instanceof Error ? e : new Error(String(e))
+      }
+      if (
+        phase === 'build' &&
+        (isNoContextRuleError(shape) ||
+          isSwapRuleReconfigureError(shape) ||
+          isNoUsableRuleError(shape))
+      ) {
+        await runSwapRuleSetup()
+        continue
+      }
       if (isNoContextRuleError(shape) || isSwapRuleReconfigureError(shape)) {
         await runSwapRuleSetup()
         continue

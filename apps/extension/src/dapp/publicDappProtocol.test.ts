@@ -19,6 +19,8 @@ describe('publicDappProtocol', () => {
       'signTransaction',
       'openSignRequest',
       'disconnect',
+      'requestSession',
+      'getSessions',
     ])
     expect(publicMethodToMessageType('ping')).toBe('PING_EXTENSION')
     expect(publicMethodToMessageType('getNetwork')).toBe('GET_ACTIVE_NETWORK')
@@ -26,6 +28,8 @@ describe('publicDappProtocol', () => {
     expect(publicMethodToMessageType('signTransaction')).toBe('DAPP_SIGN_TRANSACTION')
     expect(publicMethodToMessageType('openSignRequest')).toBe('DAPP_OPEN_SIGN_REQUEST')
     expect(publicMethodToMessageType('disconnect')).toBe('DAPP_DISCONNECT')
+    expect(publicMethodToMessageType('requestSession')).toBe('DAPP_REQUEST_SESSION')
+    expect(publicMethodToMessageType('getSessions')).toBe('DAPP_GET_SESSIONS')
   })
 
   it('rejects internal MessageTypes and CS-only types as public methods', () => {

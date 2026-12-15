@@ -98,6 +98,7 @@ export interface MultisigAccountMember {
   memberType?: string
   gAddress?: string
   credentialId?: string
+  keyDataHex?: string
   [key: string]: unknown
 }
 
@@ -207,6 +208,8 @@ export interface MultisigProposal {
   approvalCount?: number
   threshold?: number
   createdAt?: string
+  /** Stored params: `{threshold}`, a `NewMultisigMember`, or `{memberId, signerId}`. */
+  operationParams?: Record<string, unknown> | null
   [key: string]: unknown
 }
 
@@ -225,7 +228,27 @@ export interface ListMultisigProposalsRequest {
   smartAccountAddress: string
 }
 
-export type MultisigProposalOperationKind = 'sac_transfer' | 'counter_increment'
+export type MultisigProposalOperationKind =
+  | 'sac_transfer'
+  | 'counter_increment'
+  | 'set_threshold'
+  | 'add_signer'
+  | 'remove_signer'
+
+/** Signer kinds that change who signs or how many must (one change per proposal). */
+export type MultisigRuleChangeKind = 'set_threshold' | 'add_signer' | 'remove_signer'
+
+/** A signer to add to a deployed multisig wallet (`add_signer`). */
+export interface NewMultisigMember {
+  memberType: 'webauthn' | 'delegated'
+  /** Passkey public key (65-byte SEC1 + credential id, hex), for `webauthn`. */
+  keyDataHex?: string
+  /** Required for `webauthn`. */
+  credentialId?: string
+  /** For `delegated`. */
+  gAddress?: string
+  label?: string
+}
 
 export interface ListMultisigProposalsResponse {
   proposals?: MultisigProposal[]
@@ -241,6 +264,12 @@ export interface CreateMultisigProposalRequest {
   targetContractId?: string
   tokenContractId?: string
   requireMatchedContextRule?: boolean
+  /** `set_threshold`: the new threshold. */
+  threshold?: number
+  /** `add_signer`: the signer to add (the threshold is kept). */
+  newMember?: NewMultisigMember
+  /** `remove_signer`: the member whose signer is removed (the threshold is kept). */
+  memberId?: string
 }
 
 export interface CreateMultisigProposalResponse {
@@ -251,6 +280,12 @@ export interface CreateMultisigProposalResponse {
 
 export interface MultisigProposalIdRequest {
   proposalId: string
+}
+
+export interface MultisigExecuteProposalRequest {
+  proposalId: string
+  /** Signer / threshold change: re-sync local multisig accounts after execute. */
+  ruleChange?: boolean
 }
 
 export interface MultisigApproveWebauthnRequest {
@@ -275,6 +310,13 @@ export interface MultisigExecuteProposalResponse {
   transactionHash?: string
   hash?: string
   status?: string
+  executed?: boolean
+  /**
+   * Signer / threshold change executed, but the server updates its member list in the background
+   * (about a minute). Re-sync local accounts later. Also set when the legacy
+   * `members_not_updated` error was answered.
+   */
+  membersPending?: boolean
   [key: string]: unknown
 }
 

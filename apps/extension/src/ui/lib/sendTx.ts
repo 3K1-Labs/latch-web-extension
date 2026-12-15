@@ -154,6 +154,22 @@ export function isNoContextRuleError(error?: { code?: string; status?: number })
   return error?.status === 409 && error?.code === 'NO_CONTEXT_RULE'
 }
 
+/**
+ * Backend (a943f0c+): no live rule lists this signer and allows this call. Builds used to
+ * fall back to rule 0 and fail in simulation; now they answer 400 `no_usable_rule`.
+ */
+export function isNoUsableRuleError(error?: { code?: string; status?: number }): boolean {
+  return error?.status === 400 && error?.code === 'no_usable_rule'
+}
+
+/**
+ * The wallet's rules changed between build and submit (or during build simulation). The
+ * server has already re-indexed the account: rebuild, never re-sign the old build.
+ */
+export function isRulesChangedError(error?: { code?: string; status?: number }): boolean {
+  return error?.status === 409 && error?.code === 'rules_changed'
+}
+
 /** Classic issued assets (USDC, etc.) need a G-recipient trustline; native XLM does not. */
 export function tokenRequiresClassicTrustline(
   token: SmartAccountBalanceRow | null | undefined
@@ -326,6 +342,7 @@ export function isBuildSendMissingSetupError(error?: {
   if (!error) return false
   if (isUserPaidFeeErrorCode(error.code)) return false
   if (isNoContextRuleError(error)) return true
+  if (isNoUsableRuleError(error)) return true
   if (error.status !== 400) return false
   const code = (error.code ?? '').toLowerCase()
   const message = (error.message ?? '').toLowerCase()

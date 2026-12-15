@@ -3,6 +3,19 @@ import React, { useState } from 'react'
 import { BottomSheet } from '../../components/page/BottomSheet'
 import { FlowError, SecondaryPillButton } from '../../components/page/flowUi'
 import { friendlyError, sendToBackground } from '../../lib/backgroundClient'
+import type { NetworkChoice } from './NetworkScreen'
+
+const TITLES: Record<NetworkChoice, string> = {
+  mainnet: 'Turn off developer mode?',
+  testnet: 'Turn on developer mode?',
+  preview: 'Use the feature preview backend?',
+}
+
+const ACTIONS: Record<NetworkChoice, string> = {
+  mainnet: 'Turn off testnet',
+  testnet: 'Turn on testnet',
+  preview: 'Use preview',
+}
 
 /**
  * Network switch confirmation, shown as a bottom sheet over the Network screen. Same sheet,
@@ -10,12 +23,14 @@ import { friendlyError, sendToBackground } from '../../lib/backgroundClient'
  */
 export function DeveloperModeConfirmSheet({
   isOpen,
-  enabling,
+  choice,
+  previewApiHost,
   onClose,
   onApplied,
 }: {
   isOpen: boolean
-  enabling: boolean
+  choice: NetworkChoice
+  previewApiHost?: string | null
   onClose: () => void
   onApplied: () => void | Promise<void>
 }) {
@@ -32,9 +47,15 @@ export function DeveloperModeConfirmSheet({
     setBusy(true)
     setError(null)
     try {
-      const res = await sendToBackground<{ enabled: boolean }, { enabled: boolean }>({
+      const res = await sendToBackground<
+        { enabled: boolean; target?: 'staging' | 'preview' },
+        { enabled: boolean }
+      >({
         type: 'SET_DEVELOPER_MODE',
-        payload: { enabled: enabling },
+        payload:
+          choice === 'mainnet'
+            ? { enabled: false }
+            : { enabled: true, target: choice === 'preview' ? 'preview' : 'staging' },
       })
       if (!res.ok) throw new Error(friendlyError(res.error))
       await onApplied()
@@ -47,14 +68,11 @@ export function DeveloperModeConfirmSheet({
   }
 
   return (
-    <BottomSheet
-      isOpen={isOpen}
-      title={enabling ? 'Turn on developer mode?' : 'Turn off developer mode?'}
-      onClose={close}
-    >
+    <BottomSheet isOpen={isOpen} title={TITLES[choice]} onClose={close}>
       <p className="break-words text-center text-[16px] font-normal leading-6 text-[#706f6f]">
-        Testnet funds have no value. Wallets on the other deployment stay hidden until you switch
-        back.
+        {choice === 'preview'
+          ? `Testnet against ${previewApiHost ?? 'the preview backend'}, a backend build under test. Testnet funds have no value.`
+          : 'Testnet funds have no value. Wallets on the other deployment stay hidden until you switch back.'}
       </p>
       {error ? (
         <div className="mt-4 text-center">
@@ -75,7 +93,7 @@ export function DeveloperModeConfirmSheet({
           disabled={busy}
           className="flex h-12 min-w-0 flex-1 items-center justify-center whitespace-nowrap rounded-[100px] bg-white px-3 py-3 text-[16px] font-medium leading-6 text-[#111] disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {busy ? 'Switching…' : enabling ? 'Turn on testnet' : 'Turn off testnet'}
+          {busy ? 'Switching…' : ACTIONS[choice]}
         </button>
       </div>
     </BottomSheet>

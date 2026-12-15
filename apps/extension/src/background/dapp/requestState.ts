@@ -171,6 +171,12 @@ export async function resolveDappRequest(
     return { record: existing, changed: false }
   }
 
+  // A session grant being signed is owned by its background job: a closing popup's reject must
+  // not settle it (the rule may already be on chain). Only the job's approval settles it here.
+  if (existing.kind === 'sessionGrant' && currentStatus === 'signing' && !req.approved) {
+    return { record: existing, changed: false }
+  }
+
   const record: DappRequestRecord = {
     ...existing,
     status: nextStatus,
@@ -181,6 +187,7 @@ export async function resolveDappRequest(
     txHash: req.txHash,
     signedAuthEntry: req.signedAuthEntry,
     signedTxXdr: req.signedTxXdr,
+    ...(req.sessionResult ? { sessionResult: req.sessionResult } : {}),
   }
   store[req.requestId] = record
   await writeStore(store)

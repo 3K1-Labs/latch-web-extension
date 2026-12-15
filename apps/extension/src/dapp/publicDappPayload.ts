@@ -12,11 +12,13 @@ import type {
   DappOpenSignRequestPayload,
   DappPageSessionStartRequest,
   DappPollRequestResultRequest,
+  DappRequestSessionPayload,
   DappSignTransactionRequest,
   ExternalSignRequest,
   GetDappPermissionsRequest,
   MessageType,
   Network,
+  RequestSessionParams,
   SignTransactionRequest,
 } from '@latch/types'
 
@@ -315,6 +317,78 @@ export function parseDappOpenSignRequestPayload(payload: unknown): DappOpenSignR
   }
 }
 
+/** Session bounds the backend enforces (context-rules guide §3). */
+export const SESSION_MIN_DURATION_SECONDS = 600
+export const SESSION_MAX_DURATION_SECONDS = 2_592_000
+export const SESSION_MAX_FNS = 10
+const SESSION_FN_PATTERN = /^[A-Za-z0-9_]{1,32}$/
+const HEX_KEY_PATTERN = /^[0-9a-fA-F]{64}$/
+
+export function parseRequestSessionParams(value: unknown): RequestSessionParams {
+  const obj = assertPlainObject(value, 'request')
+  assertExactKeys(
+    obj,
+    ['targetContract', 'sessionPublicKey', 'allowedFns', 'durationSeconds'],
+    'request'
+  )
+  const targetContract = parseSmartAccountAddress(obj.targetContract, 'request.targetContract')
+
+  if (typeof obj.sessionPublicKey !== 'string') fail('request.sessionPublicKey must be a string')
+  const key = obj.sessionPublicKey.trim()
+  const keyOk =
+    (key.startsWith('G') && StrKey.isValidEd25519PublicKey(key)) ||
+    HEX_KEY_PATTERN.test(key.replace(/^0x/i, ''))
+  if (!keyOk) {
+    fail('request.sessionPublicKey must be a G-address or a 64-hex ed25519 public key')
+  }
+
+  if (!Array.isArray(obj.allowedFns)) fail('request.allowedFns must be an array')
+  const fns = obj.allowedFns as unknown[]
+  if (fns.length < 1 || fns.length > SESSION_MAX_FNS) {
+    fail(`request.allowedFns must have 1–${SESSION_MAX_FNS} entries`)
+  }
+  const seen = new Set<string>()
+  for (const fn of fns) {
+    if (typeof fn !== 'string' || !SESSION_FN_PATTERN.test(fn)) {
+      fail('request.allowedFns entries must be letters, digits or underscore, up to 32 characters')
+    }
+    if (seen.has(fn)) fail(`request.allowedFns has a duplicate: ${fn}`)
+    seen.add(fn)
+  }
+
+  const d = obj.durationSeconds
+  if (
+    typeof d !== 'number' ||
+    !Number.isInteger(d) ||
+    d < SESSION_MIN_DURATION_SECONDS ||
+    d > SESSION_MAX_DURATION_SECONDS
+  ) {
+    fail(
+      `request.durationSeconds must be a whole number from ${SESSION_MIN_DURATION_SECONDS} to ${SESSION_MAX_DURATION_SECONDS}`
+    )
+  }
+
+  return {
+    targetContract,
+    sessionPublicKey: key,
+    allowedFns: [...seen],
+    durationSeconds: d,
+  }
+}
+
+export function parseDappRequestSessionPayload(payload: unknown): DappRequestSessionPayload {
+  assertPayloadSize(payload)
+  const obj = assertPlainObject(payload, 'Payload')
+  assertExactKeys(obj, ['origin', 'request'], 'Payload')
+  if (!('request' in obj) || obj.request === undefined) {
+    fail('request is required')
+  }
+  return {
+    origin: parseRequiredOrigin(obj),
+    request: parseRequestSessionParams(obj.request),
+  }
+}
+
 export type ParsedPublicDappPayload =
   | { origin?: string }
   | GetDappPermissionsRequest
@@ -323,6 +397,7 @@ export type ParsedPublicDappPayload =
   | DappSignTransactionRequest
   | DappOpenSignRequestPayload
   | DappPollRequestResultRequest
+  | DappRequestSessionPayload
 
 /**
  * Parse a content-script-allowed message payload. Throws PublicDappPayloadError
@@ -339,7 +414,10 @@ export function parsePublicDappPayload(
     case 'DAPP_GET_PUBLIC_KEY':
     case 'DAPP_DISCONNECT':
     case 'DAPP_PAGE_SESSION_START':
+    case 'DAPP_GET_SESSIONS':
       return parseOriginOnlyPayload(payload)
+    case 'DAPP_REQUEST_SESSION':
+      return parseDappRequestSessionPayload(payload)
     case 'DAPP_SIGN_TRANSACTION':
       return parseDappSignTransactionPayload(payload)
     case 'DAPP_OPEN_SIGN_REQUEST':

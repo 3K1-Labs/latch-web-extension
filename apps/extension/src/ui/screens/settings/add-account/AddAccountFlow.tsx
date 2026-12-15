@@ -251,7 +251,9 @@ export function AddAccountFlow({
   const runPasskeyAuthentication = useCallback(
     async (optionsJSON: unknown) => {
       assertBeginOptionsRpIdMatchesCanonicalDomain(optionsJSON)
-      return await runWebauthnCredential(surface, 'authentication', optionsJSON)
+      return await runWebauthnCredential(surface, 'authentication', optionsJSON, {
+        discoverable: true,
+      })
     },
     [surface]
   )

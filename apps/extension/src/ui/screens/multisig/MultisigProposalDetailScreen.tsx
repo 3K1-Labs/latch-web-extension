@@ -3,7 +3,7 @@ import React from 'react'
 import type { MultisigProposalDetail } from '@latch/types'
 
 import { OnboardingPillButton } from '../../onboarding/components/OnboardingPillButton'
-import { proposalSummaryFromRow } from '../../lib/multisigProposal'
+import { isMultisigRuleChangeKind, proposalSummaryFromRow } from '../../lib/multisigProposal'
 import { proposalReadyToExecute } from '../../lib/multisigApprove'
 import { truncateMiddle } from '../../lib/sendAddress'
 import { CopyAddressChip } from '../settings/CopyAddressChip'
@@ -15,6 +15,7 @@ export function MultisigProposalDetailScreen({
   proposal,
   loading: _loading,
   error,
+  notice,
   busy,
   needsMyApproval,
   approveLabel,
@@ -27,6 +28,8 @@ export function MultisigProposalDetailScreen({
   proposal: MultisigProposalDetail | null
   loading: boolean
   error: string | null
+  /** Short success line, e.g. after a signer change executes. */
+  notice?: string | null
   busy: boolean
   needsMyApproval: boolean
   approveLabel?: string
@@ -38,6 +41,10 @@ export function MultisigProposalDetailScreen({
 }) {
   const ready = proposal ? proposalReadyToExecute(proposal) : false
   const recipient = proposal?.recipient?.trim()
+  const ruleChangeParams =
+    proposal && isMultisigRuleChangeKind(proposal.operationKind)
+      ? (proposal.operationParams ?? {})
+      : null
   const assetId = proposal?.assetId?.trim() ?? ''
   // Short codes already read in full in the title; contract ids are shortened there.
   const assetContractId = assetId.length > 12 ? assetId : null
@@ -89,6 +96,20 @@ export function MultisigProposalDetailScreen({
                 <CopyAddressChip address={assetContractId} />
               </FlowDetailRow>
             ) : null}
+            {ruleChangeParams && typeof ruleChangeParams.gAddress === 'string' ? (
+              <FlowDetailRow label="New signer">
+                <span title={ruleChangeParams.gAddress}>
+                  {truncateMiddle(ruleChangeParams.gAddress, 6, 6)}
+                </span>
+                <CopyAddressChip address={ruleChangeParams.gAddress} />
+              </FlowDetailRow>
+            ) : null}
+            {ruleChangeParams && proposal?.operationKind === 'add_signer' ? (
+              <FlowDetailRow label="Threshold">Unchanged</FlowDetailRow>
+            ) : null}
+            {ruleChangeParams && proposal?.operationKind === 'remove_signer' ? (
+              <FlowDetailRow label="Threshold">Unchanged</FlowDetailRow>
+            ) : null}
             <FlowDetailRow label="Status">
               <MultisigProposalStatus status={proposal.status} />
             </FlowDetailRow>
@@ -99,6 +120,11 @@ export function MultisigProposalDetailScreen({
             ) : null}
           </div>
         </>
+      ) : null}
+      {notice ? (
+        <p role="status" className="text-[14px] font-medium leading-[22px] text-[#8bb101]">
+          {notice}
+        </p>
       ) : null}
       {error ? <FlowError>{error}</FlowError> : null}
     </FlowPage>
