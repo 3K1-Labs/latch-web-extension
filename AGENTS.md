@@ -2,6 +2,31 @@
 
 AI coding agent context for the Latch monorepo.
 
+Root `AGENTS.md` is the single source of truth for coding agents, including local Claude Code and cloud agents. Root `CLAUDE.md` contains only `@AGENTS.md` so Claude Code loads this file.
+
+## Agent Handoff Convention
+
+GitHub issues and pull requests are the handoff log between local Claude Code and cloud agents. Before starting work, check open issues and PRs for an owner label. Do not push to, rebase, or otherwise clobber an active branch owned by the other side.
+
+### Labels
+
+- `owner:claude-code` — active work owned by local Claude Code
+- `owner:jarvis-cloud` — active work owned by cloud agents
+- `needs:spec` — needs a technical spec or root-cause before coding
+- `ready:handoff` — scoped and ready for Claude Code or a cloud agent
+
+### Handoff issue structure
+
+Write each handoff issue (or the PR that continues it) with:
+
+1. **Goal**
+2. **Files & entrypoints**
+3. **Guardrails & non-goals**
+4. **Verification command**
+5. **Branch or PR link**
+
+Keep handoff instructions tool-agnostic: repo-relative paths and GitHub links only.
+
 ## What is Latch
 
 Latch is a Stellar/Soroban smart account browser extension wallet built with Plasmo.
